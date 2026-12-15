@@ -408,7 +408,7 @@ def get_utilization(
         
         print(f"Looking for wandb logs for {model_dir.name}")
         runid = wandb_logdir.rglob("run-*.wandb").__next__().stem.replace("run-", "")
-        run = wandb.Api().run(f"cell-observatory/{wandb_project}/{model_dir.name}/{runid}")
+        run = wandb.Api().run(f"cell-observatory/{wandb_project}/{runid}")
         run_stats = run.history(stream="system") 
         training_gpus_per_node = hardware_specs["gpu_count"]
         
@@ -448,7 +448,7 @@ def get_utilization(
         
         steps_per_epoch = step_logbook.groupby("epoch").size().max()
         tokens_per_epoch = batch_size_per_gpu * training_gpus * steps_per_epoch
-        gib_per_epoch = tokens_per_epoch * token_size / 1024**3
+        gib_per_epoch = tokens_per_epoch * token_size  # token_size is already in GiB
         
         model_params = get_model_params(flops_profiler)
         

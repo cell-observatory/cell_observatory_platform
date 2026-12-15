@@ -50,7 +50,8 @@ def parse_args(args):
 
     parser.add_argument(
         "--arch", type=str, default='published_models', 
-        choices=["gpt_vit", "powerlaw", "published_models", "vit", "mae_ssl", "mae_ft", "transformer"],
+        choices=["gpt_vit", "powerlaw", "published_models", "vit", "mae_ssl", "mae_ft", "transformer",
+                 "jepa_ssl", "jepa_ft", "lejepa_paper", "lejepa_shared", "lejepa_local", "levjepa"],
         help='architecture to use'
     )
 
@@ -87,6 +88,7 @@ def scaling_transformer(
     outdir=Path("../scaling/data/transformers"),
     mfu=0.5,
     gpu="H200",
+    tpatch=2,
 ):
     dimensions = {
         "2D(g)": {"t": 1, "z": 1, "y": ishape['y'], "x": ishape['x'], "c": 1},
@@ -119,8 +121,8 @@ def scaling_transformer(
             "2D(rgb)": {"t": 1, "z": 1, "y": patch, "x": patch, "c": ishape['c']},
             "3D(g)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": 1},
             "3D(rgb)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": ishape['c']},
-            "4D(g)": {"t": 2, "z": patch, "y": patch, "x": patch, "c": 1},
-            "4D(rgb)": {"t": 2, "z": patch, "y": patch, "x": patch, "c": ishape['c']}
+            "4D(g)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": 1},
+            "4D(rgb)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": ishape['c']}
         }
 
         for dims in dimensions.keys():
@@ -221,8 +223,8 @@ def scaling_transformer(
                     inference_time_per_volume = profile.compute_time(flops=flops, gpu=gpu, unit="seconds", mfu=mfu)
                     training_time_per_volume = profile.compute_time(flops=3 * flops, gpu=gpu, unit="seconds", mfu=mfu)
 
-                    patches_per_volume = np.product([s // p for s, p in zip(volume_size, patch_size)])
-                    pixels_per_patch = np.product(patch_size)
+                    patches_per_volume = np.prod([s // p for s, p in zip(volume_size, patch_size)])
+                    pixels_per_patch = np.prod(patch_size)
                     volumes_per_h100 = 80 // memory_per_volume
 
                     transformer_configs[f"{dims} {c}/{patch} {transformer}"] = {
@@ -272,6 +274,7 @@ def scaling_vit(
     only_2d=False,
     mfu=0.5,
     gpu="H200",
+    tpatch=2,
 ):
     if only_2d:
         vit_dimensions = {
@@ -312,8 +315,8 @@ def scaling_vit(
                 "2D(rgb)": {"t": 1, "z": 1, "y": patch, "x": patch, "c": ishape['c']},
                 "3D(g)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": 1},
                 "3D(rgb)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": ishape['c']},
-                "4D(g)": {"t": 2, "z": patch, "y": patch, "x": patch, "c": 1},
-                "4D(rgb)": {"t": 2, "z": patch, "y": patch, "x": patch, "c": ishape['c']}
+                "4D(g)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": 1},
+                "4D(rgb)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": ishape['c']}
         }
 
         for dims in vit_dimensions.keys():
@@ -366,8 +369,8 @@ def scaling_vit(
                 gflops = np.round(flops / 1e9, 3)
                 gflops_per_patch = np.round(flops_per_patch / 1e9, 3)
 
-                patches_per_volume = np.product([s // p for s, p in zip(volume_size, patch_size)])
-                pixels_per_patch = np.product(patch_size)
+                patches_per_volume = np.prod([s // p for s, p in zip(volume_size, patch_size)])
+                pixels_per_patch = np.prod(patch_size)
                 volumes_per_h100 = 80 // memory_per_volume
 
                 """
@@ -427,6 +430,7 @@ def scaling_mae_ssl(
     only_2d=False,
     mfu=0.5,
     gpu="H200",
+    tpatch=2,
 ):
     if only_2d:
         maes_dimensions = {
@@ -472,8 +476,8 @@ def scaling_mae_ssl(
                 "2D(rgb)": {"t": 1, "z": 1, "y": patch, "x": patch, "c": ishape['c']},
                 "3D(g)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": 1},
                 "3D(rgb)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": ishape['c']},
-                "4D(g)": {"t": 2, "z": patch, "y": patch, "x": patch, "c": 1},
-                "4D(rgb)": {"t": 2, "z": patch, "y": patch, "x": patch, "c": ishape['c']}
+                "4D(g)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": 1},
+                "4D(rgb)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": ishape['c']}
             }
 
         for dims in maes_dimensions.keys():
@@ -552,8 +556,8 @@ def scaling_mae_ssl(
                 gflops = np.round(flops / 1e9, 3)
                 gflops_per_patch = np.round(flops_per_patch / 1e9, 3)
 
-                patches_per_volume = np.product([s // p for s, p in zip(volume_size, patch_size)])
-                pixels_per_patch = np.product(patch_size)
+                patches_per_volume = np.prod([s // p for s, p in zip(volume_size, patch_size)])
+                pixels_per_patch = np.prod(patch_size)
                 volumes_per_h100 = 80 // memory_per_volume
 
                 mae_configs[f"{dims} MAE {v}/{patch}"] = {
@@ -607,6 +611,7 @@ def scaling_mae_ft(
     only_2d=False,
     mfu=0.5,
     gpu="H200",
+    tpatch=2,
 ):
     if only_2d:
         maes_dimensions = {
@@ -652,8 +657,8 @@ def scaling_mae_ft(
                 "2D(rgb)": {"t": 1, "z": 1, "y": patch, "x": patch, "c": ishape['c']},
                 "3D(g)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": 1},
                 "3D(rgb)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": ishape['c']},
-                "4D(g)": {"t": 2, "z": patch, "y": patch, "x": patch, "c": 1},
-                "4D(rgb)": {"t": 2, "z": patch, "y": patch, "x": patch, "c": ishape['c']}
+                "4D(g)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": 1},
+                "4D(rgb)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": ishape['c']}
             }
 
         for dims in maes_dimensions.keys():
@@ -770,8 +775,8 @@ def scaling_mae_ft(
                 flops_per_patch = eflops_per_token + dflops_per_token
                 gflops_per_patch = np.round(flops_per_patch / 1e9, 3)
 
-                patches_per_volume = np.product([s // p for s, p in zip(volume_size, patch_size)])
-                pixels_per_patch = np.product(patch_size)
+                patches_per_volume = np.prod([s // p for s, p in zip(volume_size, patch_size)])
+                pixels_per_patch = np.prod(patch_size)
                 volumes_per_h100 = 80 // memory_per_volume
 
                 mae_configs[f"{dims} MAE {v}/{patch}"] = {
@@ -816,6 +821,445 @@ def scaling_mae_ft(
     mae_scaling.to_csv(outdir / f"maes_ft_{str(mfu).replace('.', 'p')}_mfu.csv")
     return mae_scaling
 
+
+# JEPA presets from the parked CONFIGS table in models/meta_arch/jepa.py
+# (predictor mlp = predictor embedding * mlp_ratio)
+JEPA_CONFIGS = {
+    "S": {
+        "encoder": {"layers": 12, "heads": 6, "embedding": 384, "mlp": 1536},
+        "predictor": {"layers": 6, "heads": 6, "embedding": 192, "mlp": 768},
+    },
+    "B": {
+        "encoder": {"layers": 12, "heads": 12, "embedding": 768, "mlp": 3072},
+        "predictor": {"layers": 12, "heads": 12, "embedding": 384, "mlp": 1536},
+    },
+    "L": {
+        "encoder": {"layers": 24, "heads": 16, "embedding": 1024, "mlp": 4096},
+        "predictor": {"layers": 12, "heads": 12, "embedding": 384, "mlp": 1536},
+    },
+    "H": {
+        "encoder": {"layers": 32, "heads": 16, "embedding": 1280, "mlp": 5120},
+        "predictor": {"layers": 12, "heads": 12, "embedding": 384, "mlp": 1536},
+    },
+    "2B": {
+        "encoder": {"layers": 24, "heads": 32, "embedding": 2560, "mlp": 10240},
+        "predictor": {"layers": 8, "heads": 8, "embedding": 512, "mlp": 2048},
+    },
+    "6B": {
+        "encoder": {"layers": 32, "heads": 32, "embedding": 4096, "mlp": 16384},
+        "predictor": {"layers": 8, "heads": 8, "embedding": 512, "mlp": 2048},
+    },
+    "g": {
+        "encoder": {"layers": 40, "heads": 16, "embedding": 1408, "mlp": 6144},
+        "predictor": {"layers": 12, "heads": 12, "embedding": 512, "mlp": 2234},
+    },
+    "G": {
+        "encoder": {"layers": 48, "heads": 16, "embedding": 1664, "mlp": 8192},
+        "predictor": {"layers": 16, "heads": 16, "embedding": 1024, "mlp": 5041},
+    },
+    "e": {
+        "encoder": {"layers": 56, "heads": 16, "embedding": 1792, "mlp": 15360},
+        "predictor": {"layers": 16, "heads": 16, "embedding": 1024, "mlp": 8777},
+    },
+}
+
+# mean fraction of patches kept as context by the blocked MaskGenerator (2 blocks), see measure_masks.py
+JEPA_CONTEXT_FRACTION = {"2D": 0.138, "3D": 0.278, "4D": 0.474}
+
+# LeJEPA (Balestriero & LeCun 2025, arXiv:2511.08544) defaults
+LEJEPA_GLOBAL_VIEWS = 2  # V_g (paper Table 1b)
+LEJEPA_LOCAL_VIEWS = 6  # V_l (V = V_g + V_l = 8)
+LEJEPA_LOCAL_SCALE = 0.5  # local-crop size relative to the global crop, per spatial dim
+LEJEPA_NUM_SLICES = 256  # SIGReg random projections (Algorithm 1)
+
+# LeVJEPA (Kuhn et al. 2026, arXiv:2608.27395) defaults
+LEVJEPA_GLOBAL_VIEWS = 1
+LEVJEPA_LOCAL_VIEWS = 4
+LEVJEPA_LOCAL_SCALE = 0.5  # the paper uses 96/224 ~= 0.43 on images
+LEVJEPA_DROP_RATIO = 0.95  # uniform random token drop per view (rho)
+LEVJEPA_NUM_SLICES = 1024  # SIGReg random projections (Appendix A)
+
+
+def get_dimensions(ishape, patch, tpatch):
+    dimensions = {
+        "2D(g)": {"t": 1, "z": 1, "y": ishape['y'], "x": ishape['x'], "c": 1},
+        "2D(rgb)": {"t": 1, "z": 1, "y": ishape['y'], "x": ishape['x'], "c": ishape['c']},
+        "3D(g)": {"t": 1, "z": ishape['z'], "y": ishape['y'], "x": ishape['x'], "c": 1},
+        "3D(rgb)": {"t": 1, "z": ishape['z'], "y": ishape['y'], "x": ishape['x'], "c": ishape['c']},
+        "4D(g)": {"t": ishape['t'], "z": ishape['z'], "y": ishape['y'], "x": ishape['x'], "c": 1},
+        "4D(rgb)": {"t": ishape['t'], "z": ishape['z'], "y": ishape['y'], "x": ishape['x'], "c": ishape['c']}
+    }
+    patches = {
+        "2D(g)": {"t": 1, "z": 1, "y": patch, "x": patch, "c": 1},
+        "2D(rgb)": {"t": 1, "z": 1, "y": patch, "x": patch, "c": ishape['c']},
+        "3D(g)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": 1},
+        "3D(rgb)": {"t": 1, "z": patch, "y": patch, "x": patch, "c": ishape['c']},
+        "4D(g)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": 1},
+        "4D(rgb)": {"t": tpatch, "z": patch, "y": patch, "x": patch, "c": ishape['c']}
+    }
+    return dimensions, patches
+
+
+def local_crop(volume_size, patch_size, scale):
+    """ Shrink the spatial dims (z, y, x) of a [t, z, y, x, c] volume by `scale`, snapped to whole patches """
+    crop = list(volume_size)
+    for i in (1, 2, 3):
+        if volume_size[i] > 1:
+            crop[i] = max(patch_size[i], int(round(volume_size[i] * scale / patch_size[i])) * patch_size[i])
+    return crop
+
+
+def transformer_flops(num_tokens, config, causal_frac=1.0):
+    return profile.encoder_transformer_flops(
+        num_tokens=num_tokens,
+        layers=config["layers"],
+        embed_dim=config["embedding"],
+        heads=config["heads"],
+        mlp_dim=config["mlp"],
+        causal_frac=causal_frac,
+    )
+
+
+def transformer_params(config):
+    return profile.encoder_transformer_params(
+        layers=config["layers"],
+        embed_dim=config["embedding"],
+        mlp_dim=config["mlp"]
+    )
+
+
+def scaling_jepa(
+    ishape={'t': 16, 'z': 128, 'y': 256, 'x': 256, 'c': 2},
+    dtype='float16',
+    outdir=Path("../scaling/data/jepas/ssl"),
+    mode="ssl",
+    mfu=0.5,
+    gpu="H200",
+    tpatch=4,
+):
+    """ Context encoder + predictor + EMA target encoder
+
+        ssl: training FLOPs = 3 * (E(context) + P(all)) + E(all)  (no gradients through the target encoder)
+        ft: training FLOPs = E(all) + 3 * P(all)  (frozen encoder, trainable predictor as the task head)
+    """
+    assert mode in ("ssl", "ft")
+    jepa_configs = {}
+
+    for patch in [14, 16]:
+        dimensions, patches = get_dimensions(ishape, patch, tpatch)
+
+        for dims in dimensions.keys():
+            volume_size = list(dimensions[dims].values())
+            patch_size = list(patches[dims].values())
+
+            num_tokens = profile.patchify(volume_size=volume_size, patch_size=patch_size)
+            num_context_tokens = round(num_tokens * JEPA_CONTEXT_FRACTION[dims[:2]])
+            memory_per_volume = profile.data_memory_footprint(
+                volume_size=volume_size,
+                batch_size=1,
+                dtype=dtype,
+            )
+
+            for v in JEPA_CONFIGS:
+                logger.info(f"{dims} JEPA {v}/{patch}")
+                encoder = JEPA_CONFIGS[v]["encoder"]
+                predictor = JEPA_CONFIGS[v]["predictor"]
+
+                eparams = transformer_params(encoder)
+                pparams = transformer_params(predictor)
+                params = eparams + pparams
+
+                eflops_context = transformer_flops(num_context_tokens, encoder)
+                eflops = transformer_flops(num_tokens, encoder)
+                pflops = transformer_flops(num_tokens, predictor)
+
+                if mode == "ssl":
+                    training_flops = 3 * (eflops_context + pflops) + eflops
+                    model_training_memory = profile.transformer_training_memory_footprint(params=params, dtype=dtype) \
+                        + profile.transformer_inference_memory_footprint(params=eparams, dtype=dtype)
+                else:
+                    training_flops = eflops + 3 * pflops
+                    model_training_memory = profile.transformer_inference_memory_footprint(params=eparams, dtype=dtype) \
+                        + profile.transformer_training_memory_footprint(params=pparams, dtype=dtype)
+
+                inference_flops = eflops + pflops
+                model_inference_memory = profile.transformer_inference_memory_footprint(params=params, dtype=dtype)
+
+                jepa_configs[f"{dims} JEPA {v}/{patch}"] = {
+                    "data": dims,
+                    "class": f"{v}/{patch}",
+                    "transformer": "jepa",
+                    "encoder_layers": encoder["layers"],
+                    "encoder_heads": encoder["heads"],
+                    "encoder_mlp": encoder["mlp"],
+                    "encoder_embedding": encoder["embedding"],
+                    "predictor_layers": predictor["layers"],
+                    "predictor_heads": predictor["heads"],
+                    "predictor_mlp": predictor["mlp"],
+                    "predictor_embedding": predictor["embedding"],
+                    "t": dimensions[dims]["t"],
+                    "x": dimensions[dims]["x"],
+                    "y": dimensions[dims]["y"],
+                    "z": dimensions[dims]["z"],
+                    "c": dimensions[dims]["c"],
+                    "pt": patches[dims]["t"],
+                    "px": patches[dims]["x"],
+                    "py": patches[dims]["y"],
+                    "pz": patches[dims]["z"],
+                    "pc": patches[dims]["c"],
+                    "patches_per_volume": num_tokens,
+                    "context_patches": num_context_tokens,
+                    "memory_per_volume": memory_per_volume,
+                    "parameters": params,
+                    "inference_gflops_per_volume": np.round(inference_flops / 1e9, 3),
+                    "training_gflops_per_volume": np.round(training_flops / 1e9, 3),
+                    "model_inference_memory": model_inference_memory,
+                    "model_training_memory": model_training_memory,
+                    "inference_time_per_volume": profile.compute_time(flops=inference_flops, gpu=gpu, unit="seconds", mfu=mfu),
+                    "training_time_per_volume": profile.compute_time(flops=training_flops, gpu=gpu, unit="seconds", mfu=mfu),
+                    "mfu": mfu,
+                }
+
+    jepa_scaling = pd.DataFrame.from_dict(jepa_configs, orient='index')
+    jepa_scaling = jepa_scaling.sort_values(['px', 'parameters', 'encoder_layers', 'encoder_heads'], ascending=[True, True, True, True])
+    jepa_scaling.to_csv(outdir / f"jepas_{mode}_{str(mfu).replace('.', 'p')}_mfu.csv")
+    return jepa_scaling
+
+
+def scaling_lejepa(
+    ishape={'t': 16, 'z': 128, 'y': 256, 'x': 256, 'c': 2},
+    dtype='float16',
+    outdir=Path("../scaling/data/lejepas"),
+    variant="shared",
+    mfu=0.5,
+    gpu="H200",
+    tpatch=4,
+    vg=LEJEPA_GLOBAL_VIEWS,
+    vl=LEJEPA_LOCAL_VIEWS,
+    local_scale=LEJEPA_LOCAL_SCALE,
+    num_slices=LEJEPA_NUM_SLICES,
+):
+    """ LeJEPA encoder training subtotal: a single shared encoder over V_g global and V_l local views
+        (no predictor, no EMA target encoder, no stop-gradient)
+
+        paper: Algorithm 2 encodes the global views twice (target centroid + prediction),
+               forward = 2 * V_g * E(global) + V_l * E(local)
+        shared: one pass over all views, forward = V_g * E(global) + V_l * E(local)
+        local: local views only (V_g = 0), a cost reference rather than an equivalent objective
+
+        training FLOPs = 3 * forward + full-view patch embedding (forward + weight gradient, no input gradient).
+        Projector, SIGReg/invariance losses and class tokens are excluded; num_slices is recipe metadata only.
+    """
+    assert variant in ("paper", "shared", "local")
+    if variant == "local":
+        vg = 0
+
+    global_passes = 2 * vg if variant == "paper" else vg
+    lejepa_configs = {}
+
+    for patch in [14, 16]:
+        dimensions, patches = get_dimensions(ishape, patch, tpatch)
+
+        for dims in dimensions.keys():
+            volume_size = list(dimensions[dims].values())
+            patch_size = list(patches[dims].values())
+            local_size = local_crop(volume_size, patch_size, scale=local_scale)
+
+            num_tokens = profile.patchify(volume_size=volume_size, patch_size=patch_size)
+            num_local_tokens = profile.patchify(volume_size=local_size, patch_size=patch_size)
+            memory_per_volume = profile.data_memory_footprint(
+                volume_size=volume_size,
+                batch_size=1,
+                dtype=dtype,
+            )
+
+            for v in JEPA_CONFIGS:
+                logger.info(f"{dims} LeJEPA {v}/{patch}")
+                encoder = JEPA_CONFIGS[v]["encoder"]
+                params = transformer_params(encoder)
+
+                eflops = transformer_flops(num_tokens, encoder)
+                eflops_local = transformer_flops(num_local_tokens, encoder)
+                forward_flops = global_passes * eflops + vl * eflops_local
+
+                patch_flops = profile.patch_embedding_flops(num_tokens, patch_size, encoder["embedding"])
+                patch_training_flops = global_passes * profile.patch_embedding_flops(num_tokens, patch_size, encoder["embedding"], training=True) \
+                    + vl * profile.patch_embedding_flops(num_local_tokens, patch_size, encoder["embedding"], training=True)
+
+                training_flops = 3 * forward_flops + patch_training_flops
+                inference_flops = eflops + patch_flops
+
+                lejepa_configs[f"{dims} LeJEPA {v}/{patch}"] = {
+                    "data": dims,
+                    "class": f"{v}/{patch}",
+                    "transformer": f"lejepa_{variant}",
+                    "encoder_layers": encoder["layers"],
+                    "encoder_heads": encoder["heads"],
+                    "encoder_mlp": encoder["mlp"],
+                    "encoder_embedding": encoder["embedding"],
+                    "predictor_layers": 0,
+                    "predictor_heads": 0,
+                    "predictor_mlp": 0,
+                    "predictor_embedding": 0,
+                    "t": dimensions[dims]["t"],
+                    "x": dimensions[dims]["x"],
+                    "y": dimensions[dims]["y"],
+                    "z": dimensions[dims]["z"],
+                    "c": dimensions[dims]["c"],
+                    "pt": patches[dims]["t"],
+                    "px": patches[dims]["x"],
+                    "py": patches[dims]["y"],
+                    "pz": patches[dims]["z"],
+                    "pc": patches[dims]["c"],
+                    "patches_per_volume": num_tokens,
+                    "context_patches": num_local_tokens,
+                    "global_views": vg,
+                    "local_views": vl,
+                    "num_slices": num_slices,
+                    "variant": variant,
+                    "training_block_gflops": 3 * forward_flops / 1e9,
+                    "training_patch_embedding_gflops": patch_training_flops / 1e9,
+                    "cost_scope": "encoder subtotal; projector, loss and class-token overhead excluded",
+                    "memory_per_volume": memory_per_volume,
+                    "parameters": params,
+                    "inference_gflops_per_volume": np.round(inference_flops / 1e9, 3),
+                    "training_gflops_per_volume": np.round(training_flops / 1e9, 3),
+                    "model_inference_memory": profile.transformer_inference_memory_footprint(params=params, dtype=dtype),
+                    "model_training_memory": profile.transformer_training_memory_footprint(params=params, dtype=dtype),
+                    "inference_time_per_volume": profile.compute_time(flops=inference_flops, gpu=gpu, unit="seconds", mfu=mfu),
+                    "training_time_per_volume": profile.compute_time(flops=training_flops, gpu=gpu, unit="seconds", mfu=mfu),
+                    "mfu": mfu,
+                }
+
+    lejepa_scaling = pd.DataFrame.from_dict(lejepa_configs, orient='index')
+    lejepa_scaling = lejepa_scaling.sort_values(['px', 'parameters', 'encoder_layers', 'encoder_heads'], ascending=[True, True, True, True])
+    lejepa_scaling.to_csv(outdir / f"lejepas_{variant}_{str(mfu).replace('.', 'p')}_mfu.csv")
+    return lejepa_scaling
+
+
+def scaling_levjepa(
+    ishape={'t': 16, 'z': 128, 'y': 256, 'x': 256, 'c': 2},
+    dtype='float16',
+    outdir=Path("../scaling/data/levjepas"),
+    mfu=0.5,
+    gpu="H200",
+    tpatch=4,
+    vg=LEVJEPA_GLOBAL_VIEWS,
+    vl=LEVJEPA_LOCAL_VIEWS,
+    local_scale=LEVJEPA_LOCAL_SCALE,
+    drop=LEVJEPA_DROP_RATIO,
+    num_slices=LEVJEPA_NUM_SLICES,
+    causal=True,
+):
+    """ LeVJEPA encoder training subtotal: LeJEPA on video with token dropping and block-causal attention
+
+        A single shared encoder encodes 1 global + V_l local views once each (no predictor, no target encoder).
+        A fraction `drop` of every view's tokens is dropped after patch embedding, so each pass sees (1 - drop) * N tokens.
+        Block-causal attention (bidirectional within a frame, causal across frames) scales the quadratic
+        attention term by (F + 1) / 2F for F = t / pt temporal slots (no change for 2D/3D, where F = 1).
+
+        training FLOPs = 3 * (V_g * E(global kept) + V_l * E(local kept)) + full-view patch embedding
+        (forward + weight gradient, no input gradient). Projector, SIGReg loss and class tokens are excluded;
+        num_slices is recipe metadata only. `training_gflops_bidirectional` is the same cost with full attention.
+    """
+    levjepa_configs = {}
+
+    for patch in [14, 16]:
+        dimensions, patches = get_dimensions(ishape, patch, tpatch)
+
+        for dims in dimensions.keys():
+            volume_size = list(dimensions[dims].values())
+            patch_size = list(patches[dims].values())
+            local_size = local_crop(volume_size, patch_size, scale=local_scale)
+
+            num_tokens = profile.patchify(volume_size=volume_size, patch_size=patch_size)
+            num_kept_tokens = profile.patchify(volume_size=volume_size, patch_size=patch_size, mask_ratio=drop)
+            num_local_tokens = profile.patchify(volume_size=local_size, patch_size=patch_size)
+            num_kept_local_tokens = profile.patchify(volume_size=local_size, patch_size=patch_size, mask_ratio=drop)
+
+            frames = volume_size[0] // patch_size[0]
+            causal_frac = (frames + 1) / (2 * frames) if causal and frames > 1 else 1.0
+            memory_per_volume = profile.data_memory_footprint(
+                volume_size=volume_size,
+                batch_size=1,
+                dtype=dtype,
+            )
+
+            for v in JEPA_CONFIGS:
+                logger.info(f"{dims} LeVJEPA {v}/{patch}")
+                encoder = JEPA_CONFIGS[v]["encoder"]
+                params = transformer_params(encoder)
+
+                block_training_flops = 3 * (
+                    vg * transformer_flops(num_kept_tokens, encoder, causal_frac=causal_frac)
+                    + vl * transformer_flops(num_kept_local_tokens, encoder, causal_frac=causal_frac)
+                )
+                bidirectional_block_training_flops = 3 * (
+                    vg * transformer_flops(num_kept_tokens, encoder)
+                    + vl * transformer_flops(num_kept_local_tokens, encoder)
+                )
+                patch_training_flops = vg * profile.patch_embedding_flops(num_tokens, patch_size, encoder["embedding"], training=True) \
+                    + vl * profile.patch_embedding_flops(num_local_tokens, patch_size, encoder["embedding"], training=True)
+
+                training_flops = block_training_flops + patch_training_flops
+                bidirectional_training_flops = bidirectional_block_training_flops + patch_training_flops
+
+                # the deployed encoder sees the full view
+                inference_flops = profile.patch_embedding_flops(num_tokens, patch_size, encoder["embedding"]) \
+                    + transformer_flops(num_tokens, encoder, causal_frac=causal_frac)
+
+                levjepa_configs[f"{dims} LeVJEPA {v}/{patch}"] = {
+                    "data": dims,
+                    "class": f"{v}/{patch}",
+                    "transformer": "levjepa",
+                    "encoder_layers": encoder["layers"],
+                    "encoder_heads": encoder["heads"],
+                    "encoder_mlp": encoder["mlp"],
+                    "encoder_embedding": encoder["embedding"],
+                    "predictor_layers": 0,
+                    "predictor_heads": 0,
+                    "predictor_mlp": 0,
+                    "predictor_embedding": 0,
+                    "t": dimensions[dims]["t"],
+                    "x": dimensions[dims]["x"],
+                    "y": dimensions[dims]["y"],
+                    "z": dimensions[dims]["z"],
+                    "c": dimensions[dims]["c"],
+                    "pt": patches[dims]["t"],
+                    "px": patches[dims]["x"],
+                    "py": patches[dims]["y"],
+                    "pz": patches[dims]["z"],
+                    "pc": patches[dims]["c"],
+                    "patches_per_volume": num_tokens,
+                    "context_patches": num_kept_tokens,
+                    "full_local_patches": num_local_tokens,
+                    "training_block_gflops": block_training_flops / 1e9,
+                    "training_patch_embedding_gflops": patch_training_flops / 1e9,
+                    "cost_scope": "encoder subtotal; projector, loss and class-token overhead excluded",
+                    "retained_global": num_kept_tokens,
+                    "retained_local": num_kept_local_tokens,
+                    "global_views": vg,
+                    "local_views": vl,
+                    "drop_ratio": drop,
+                    "num_slices": num_slices,
+                    "frames": frames,
+                    "causal_frac": np.round(causal_frac, 4),
+                    "memory_per_volume": memory_per_volume,
+                    "parameters": params,
+                    "inference_gflops_per_volume": np.round(inference_flops / 1e9, 3),
+                    "training_gflops_per_volume": np.round(training_flops / 1e9, 3),
+                    "training_gflops_bidirectional": np.round(bidirectional_training_flops / 1e9, 3),
+                    "model_inference_memory": profile.transformer_inference_memory_footprint(params=params, dtype=dtype),
+                    "model_training_memory": profile.transformer_training_memory_footprint(params=params, dtype=dtype),
+                    "inference_time_per_volume": profile.compute_time(flops=inference_flops, gpu=gpu, unit="seconds", mfu=mfu),
+                    "training_time_per_volume": profile.compute_time(flops=training_flops, gpu=gpu, unit="seconds", mfu=mfu),
+                    "mfu": mfu,
+                }
+
+    levjepa_scaling = pd.DataFrame.from_dict(levjepa_configs, orient='index')
+    levjepa_scaling = levjepa_scaling.sort_values(['px', 'parameters', 'encoder_layers', 'encoder_heads'], ascending=[True, True, True, True])
+    levjepa_scaling.to_csv(outdir / f"levjepas_{str(mfu).replace('.', 'p')}_mfu.csv")
+    return levjepa_scaling
 
 
 def main(args=None):
@@ -1022,7 +1466,7 @@ def main(args=None):
             out.mkdir(parents=True, exist_ok=True)
 
             dataframes = []
-            for mfu in [.3, .6, .9]:
+            for mfu in [.1, .3, .6]:
                 if m == "ViT":
                     df = scaling_vit(
                         ishape=models[m]['S']['ishape'],
@@ -1059,10 +1503,11 @@ def main(args=None):
                     idx = df.loc[df['class'].str.match(f"{v}/{p}")].index
                     for col, val in d.items():
                         if col == "ishape":
-                            df.loc[idx, val.keys()] = val.values()
+                            for dim, size in val.items():
+                                df.loc[idx, dim] = size
                         else:
                             if col not in df.columns:
-                                df[col] = np.nan
+                                df[col] = pd.Series(np.nan, index=df.index, dtype=object)
                             df.loc[idx, col] = val
 
             df.to_csv(out / f"published_models_{str(mfu).replace('.', 'p')}_mfu.csv")
@@ -1079,23 +1524,35 @@ def main(args=None):
         summary.mkdir(parents=True, exist_ok=True)
 
         dataframes = []
-        for mfu in [.5, .75, 1.0]:
+        for mfu in [.1, .3, .6]:
             
             if args.arch == "vit":
-                df = scaling_vit(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mfu=mfu, gpu=args.gpu)
+                df = scaling_vit(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mfu=mfu, gpu=args.gpu, tpatch=args.ipatch["t"])
                 training_paradigm = "Supervised training"
             elif args.arch == "mae_ssl":
-                df = scaling_mae_ssl(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mask_ratio=args.mask_ratio, mfu=mfu, gpu=args.gpu)
+                df = scaling_mae_ssl(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mask_ratio=args.mask_ratio, mfu=mfu, gpu=args.gpu, tpatch=args.ipatch["t"])
                 training_paradigm = "Self-supervised pretraining"
             elif args.arch == "mae_ft":
-                df = scaling_mae_ft(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mask_ratio=args.mask_ratio, mfu=mfu, gpu=args.gpu)
+                df = scaling_mae_ft(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mask_ratio=args.mask_ratio, mfu=mfu, gpu=args.gpu, tpatch=args.ipatch["t"])
                 training_paradigm = "Supervised finetuning"
             elif args.arch == "transformer":
-                df = scaling_transformer(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mfu=mfu, gpu=args.gpu)
+                df = scaling_transformer(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mfu=mfu, gpu=args.gpu, tpatch=args.ipatch["t"])
                 training_paradigm = "Supervised training"
+            elif args.arch in ("jepa_ssl", "jepa_ft"):
+                mode = args.arch.split("_")[1]
+                df = scaling_jepa(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mode=mode, mfu=mfu, gpu=args.gpu, tpatch=args.ipatch["t"])
+                training_paradigm = "Self-supervised pretraining" if mode == "ssl" else "Supervised finetuning"
+            elif args.arch in ("lejepa_paper", "lejepa_shared", "lejepa_local"):
+                df = scaling_lejepa(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, variant=args.arch.split("_")[1], mfu=mfu, gpu=args.gpu, tpatch=args.ipatch["t"])
+                training_paradigm = "Self-supervised pretraining"
+            elif args.arch == "levjepa":
+                df = scaling_levjepa(ishape=args.ishape, dtype=args.dtype, outdir=args.outdir, mfu=mfu, gpu=args.gpu, tpatch=args.ipatch["t"])
+                training_paradigm = "Self-supervised pretraining"
             dataframes.append(df)
 
         df = pd.concat(dataframes)
+        if args.arch in ("mae_ssl", "mae_ft"):
+            df = df[~df["class"].str.startswith("22B/")]  # the MAE figures stop at 6B; the ViT figure keeps 22B
             
         df["number_h100_for_batch"] = np.ceil(df["model_training_memory"] + (df["memory_per_volume"] * args.batch_size) / 80)
         df["cost_h100_for_batch"] = df["number_h100_for_batch"] * 37500
@@ -1144,9 +1601,9 @@ def main(args=None):
                     'Patch (x, y, z, t, c)',
                         f'({args.ipatch["x"]}, {args.ipatch["y"]}, {args.ipatch["z"]}, {args.ipatch["t"]}, {args.ipatch["c"] if args.rgb else 1})',
                     'Model FLOPs Utilization',
-                        'MFU(0.5)',
-                        'MFU(0.75)',
-                        'MFU(1.0)',
+                        'MFU(0.1)',
+                        'MFU(0.3)',
+                        'MFU(0.6)',
                 ],
                 gpu=args.gpu,
             )
@@ -1180,9 +1637,9 @@ def main(args=None):
                             'Patch (x, y, z, t, c)',
                                 f'({args.ipatch["x"]}, {args.ipatch["y"]}, {args.ipatch["z"]}, {args.ipatch["t"]}, {args.ipatch["c"] if args.rgb else 1})',
                             'Model FLOPs Utilization',
-                                'MFU(0.5)',
-                                'MFU(0.75)',
-                                'MFU(1.0)',
+                                'MFU(0.1)',
+                                'MFU(0.3)',
+                                'MFU(0.6)',
                         ],
                         gpu=args.gpu,
                     )
@@ -1201,9 +1658,9 @@ def main(args=None):
             #         'Patch (x, y, z, t, c)',
             #             f'({args.ipatch["x"]}, {args.ipatch["y"]}, {args.ipatch["z"]}, {args.ipatch["t"]}, {args.ipatch["c"] if args.rgb else 1})',
             #         'Model FLOPs Utilization',
-            #             'MFU(0.5)',
-            #             'MFU(0.75)',
-            #             'MFU(1.0)',
+            #             'MFU(0.1)',
+            #             'MFU(0.3)',
+            #             'MFU(0.6)',
             #     ]
             # )
 

@@ -66,9 +66,9 @@ def plot_parameter_scaling(
         "Patch (x, y, z, t, c)",
         "(16, 16, 16, 2, 3)",
         "Model FLOPs Utilization",
-        "MFU(0.5)",
-        "MFU(0.75)",
-        "MFU(1.0)",
+        "MFU(0.1)",
+        "MFU(0.3)",
+        "MFU(0.6)",
     ],
     published_models_legend=[
         "Data (x, y, c)",
@@ -76,9 +76,9 @@ def plot_parameter_scaling(
         "Patch (x, y, c)",
         "(16, 16, 3)",
         "Model FLOPs Utilization",
-        "MFU(0.5)",
-        "MFU(0.75)",
-        "MFU(1.0)",
+        "MFU(0.1)",
+        "MFU(0.3)",
+        "MFU(0.6)",
     ],
 ):
     for background in ["default", "dark_background"]:
@@ -138,11 +138,11 @@ def plot_parameter_scaling(
                 markeredgewidth=0.5,
             )
 
-        d = data[(data["data"] == "2D(rgb)") & (data["px"] == 16) & (data["mfu"] == 0.5)]
+        d = data[(data["data"] == "2D(rgb)") & (data["px"] == 16) & (data["mfu"] == 0.6)]
 
         for line in range(0, d.shape[0]):
-            xx = d[x][line]
-            yy = d[y][line]
+            xx = d[x].iloc[line]
+            yy = d[y].iloc[line]
 
             if published_models_only:
                 if y == "dataset_size":
@@ -166,7 +166,7 @@ def plot_parameter_scaling(
                     y_text_offset = yy * 0.25
 
             ax.annotate(
-                d["class"][line].rstrip("/16"),
+                d["class"].iloc[line].rstrip("/16"),
                 (xx, yy),
                 xytext=(xx - x_text_offset, yy + y_text_offset),
                 arrowprops=dict(alpha=0),
@@ -242,9 +242,9 @@ def plot_data_parameter_scaling(
         "Patch (x, y, z, t, c)",
         "(16, 16, 16, 2, 3)",
         "Model FLOPs Utilization",
-        "MFU(0.5)",
-        "MFU(0.75)",
-        "MFU(1.0)",
+        "MFU(0.1)",
+        "MFU(0.3)",
+        "MFU(0.6)",
     ],
     published_models_legend=[
         "Data (x, y, c)",
@@ -252,9 +252,9 @@ def plot_data_parameter_scaling(
         "Patch (x, y, c)",
         "(16, 16, 3)",
         "Model FLOPs Utilization",
-        "MFU(0.5)",
-        "MFU(0.75)",
-        "MFU(1.0)",
+        "MFU(0.1)",
+        "MFU(0.3)",
+        "MFU(0.6)",
     ],
     gpu="H200",
 ):
@@ -371,17 +371,25 @@ def plot_data_parameter_scaling(
                     axis.yaxis.set_major_formatter(formatter)
                     axis.yaxis.set_minor_formatter(formatter)
                     axis.yaxis.set_minor_locator(ticker.LogLocator(base=10, subs=[0.25, 0.5]))
+                    # keep the overlaid twin curves aligned with the main axis
+                    if y.startswith("training_gpu_days"):
+                        if ii == 0:
+                            main_ylim = axis.get_ylim()
+                        else:
+                            axis.set_ylim(main_ylim[0] * 10 ** ii, main_ylim[1] * 10 ** ii)
 
         if yscalelabel is not None:
             ann = ax.annotate(
                 yscalelabel, xy=(0, 1.03), xycoords="axes fraction", clip_on=False, ha="center", rotation=90
             )
 
-        d = data[(data["data"] == f"2D({rgb})") & (data["px"] == patch_size) & (data["mfu"] == 0.5)]
+        d = data[(data["data"] == f"2D({rgb})") & (data["px"] == patch_size) & (data["mfu"] == 0.6)]
+        if d.shape[0] == 0:
+            d = data[(data["data"] == f"3D({rgb})") & (data["px"] == patch_size) & (data["mfu"] == 0.6)]
 
         for line in range(0, d.shape[0]):
-            xx = d[x][line]
-            yy = d[y][line]
+            xx = d[x].iloc[line]
+            yy = d[y].iloc[line]
 
             if published_models_only:
                 if y == "dataset_size":
@@ -404,11 +412,11 @@ def plot_data_parameter_scaling(
                 else:
                     y_text_offset = yy * 0.25
 
-            label = d["class"][line].rstrip(f"/{patch_size}")
+            label = d["class"].iloc[line].rstrip(f"/{patch_size}")
             ax.annotate(
                 label,
                 (xx, yy),
-                xytext=(xx - x_text_offset, yy + y_text_offset * (-1 if label == "G" else 1)),
+                xytext=(xx - x_text_offset, yy - y_text_offset * (-1 if label == "G" else 0.6)),
                 arrowprops=dict(alpha=0),
             )
 
@@ -444,9 +452,9 @@ def plot_individual_parameters(
         "Patch (x, y, z, t, c)",
         "(16, 16, 16, 2, 3)",
         "Model FLOPs Utilization",
-        "MFU(0.5)",
-        "MFU(0.75)",
-        "MFU(1.0)",
+        "MFU(0.1)",
+        "MFU(0.3)",
+        "MFU(0.6)",
     ],
     gpu="H200",
 ):
@@ -510,9 +518,9 @@ def plot_published_models(
         "Patch (x, y, c)",
         "(16, 16, 3)",
         "Model FLOPs Utilization",
-        "MFU(0.5)",
-        "MFU(0.75)",
-        "MFU(1.0)",
+        "MFU(0.1)",
+        "MFU(0.3)",
+        "MFU(0.6)",
     ],
     gpu="H200",
 ):
@@ -523,10 +531,15 @@ def plot_published_models(
     df["training_tflops_per_volume"] = df["training_gflops_per_volume"] / 1000
 
     cols = list(models["S"].keys())
-    df[cols] = np.nan
+    for c in cols:
+        df[c] = pd.Series(np.nan, index=df.index, dtype=object)
     for k in models.keys():
-        idx = df.loc[df["class"].str.match(k)].index
-        df.loc[idx, cols] = models[k].values()
+        rows = df["class"].str.match(k).values  # boolean mask: the index repeats across MFUs
+        for c in cols:
+            # object array so dict values (e.g. ishape) are stored per row instead of being unpacked
+            values = np.empty(rows.sum(), dtype=object)
+            values[:] = [models[k][c]] * rows.sum()
+            df.loc[rows, c] = values
 
     df["training_volumes"] = df["steps"] * df["batch_size"] // 1000000000  # convert to billions
     df["dataset_size"] = df["dataset_size"] // 1000000  # convert to millions

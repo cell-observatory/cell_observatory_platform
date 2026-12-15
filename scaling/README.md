@@ -67,12 +67,16 @@ python -m forecast -h
 - `profile.py`: Core utilties to estimate FLOPs, parameters, and memory footprints, etc.
 - `forecast.py`: Main CLI to create CSV summaries and plots, estimating compute requirements for ViT, MAE (SSL/FT), and Transformer-based encoder/decoders.
 - `vis.py`: Plotting functions to render figures (PDF/PNG/SVG).
+- `recompute.py`: Reproduces the manuscript's compute-appendix numbers, asserts them against the shipped tables, and saves the LeJEPA/LeVJEPA reference tables.
+- `emp_panels.py`: Forecast vs measured MAE/JEPA pretraining time on H200s (empirical-validation panels).
+- `attention_sensitivity.py`: How the MAE/JEPA training budgets change when only part of the attention work is kept.
+- `measure_masks.py`: Measures the JEPA context/target token counts from the training `MaskGenerator` (needs the platform importable as a package, see its docstring).
 
 > [!NOTE]
 > CLI will create CSVs and figures under `scaling/data/published_models/...`
 
 `forecast.py` generates CSVs and figures for the chosen architecture(s).
-- `--arch`: one of `vit`, `mae_ssl`, `mae_ft`, `transformer`, `published_models`
+- `--arch`: one of `vit`, `mae_ssl`, `mae_ft`, `transformer`, `jepa_ssl`, `jepa_ft`, `lejepa_paper`, `lejepa_shared`, `lejepa_local`, `levjepa`, `published_models`
 - `--ishape`: input dims as `t-z-y-x-c` (default: `16-128-128-128-2`)
 - `--ipatch`: patch dims as `t-z-y-x-c` (default: `2-16-16-16-2`)
 - `--dtype`: `float8|float16|float32|float64` (default: `float16`)
@@ -197,6 +201,21 @@ python -m forecast \
   --rgb
 ```
 
+#### JEPA, LeJEPA and LeVJEPA pretraining
+
+JEPA uses the model presets from `models/meta_arch/jepa.py` and the mean context sizes from `measure_masks.py`.
+LeJEPA ([Balestriero & LeCun, 2025](https://arxiv.org/abs/2511.08544)) and LeVJEPA ([Kuhn et al., 2026](https://arxiv.org/abs/2608.27395)) forecasts are encoder subtotals: projector, losses and class tokens are excluded.
+`lejepa_paper` encodes the global views twice as in the paper's Algorithm 2, `lejepa_shared` encodes every view once, and `lejepa_local` encodes the local views only.
+
+```bash
+python -m forecast \
+  --arch levjepa \
+  --ishape 16-128-256-256-2 \
+  --ipatch 4-16-16-16-2 \
+  --outdir ./data/ \
+  --rgb
+```
+
 > !NOTE: results will be saved in the following format:
 
 ```shell
@@ -204,5 +223,5 @@ scaling/data/{arch}/size-{t}-{z}-{y}-{x}-{c}/patch-{pt}-{pz}-{py}-{px}-{pc}/
   ├── summary/
   │   └── {encoder|decoder|autoencoder}/
   │       ├── training_gpu_days_per_epoch_{dataset_size}_{default|dark_background}.{pdf,png,svg}
-  └── {arch}_{mfu}_mfu.csv  # aggregated metrics for mfu∈{0.3,0.6,0.9}
+  └── {arch}_{mfu}_mfu.csv  # aggregated metrics for mfu∈{0.1,0.3,0.6}
 ```
