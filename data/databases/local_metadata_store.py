@@ -480,7 +480,7 @@ class FilterBuilder:
         """1-based position of a localization in the aligned channel arrays.
 
         POSITIONAL only -- filtering goes through _channel_semijoin. This exists to
-        index ``occupancy_cdf*``, which the schema pins as "Length C
+        index ``n_vx_cdf*``, which the schema pins as "Length C
         (= channel_size), aligned to channel_idx", mask slots JSON null.
         """
         token = cls._sql_string(_normalize_channel_token(localization))
@@ -489,9 +489,9 @@ class FilterBuilder:
     @staticmethod
     def _channel_cdf_expr(alias: str, index_expr: str, target: str) -> str:
         """
-        ``occupancy_cdf<target>[idx]`` -- a plain array subscript.
+        ``n_vx_cdf<target>[idx]`` -- a plain array subscript.
         """
-        return f"({alias}.occupancy_cdf{target})[{index_expr}]"
+        return f"({alias}.n_vx_cdf{target})[{index_expr}]"
 
     # ------------------------------------------------------------------ #
     # labeled clause groups
@@ -658,7 +658,7 @@ class FilterBuilder:
             if not resolved.view.has_occupancy_metrics:
                 raise NotImplementedError(
                     f"cdf_threshold is not supported for "
-                    f"{resolved.view.qualified_name} (no occupancy_cdf* columns)"
+                    f"{resolved.view.qualified_name} (no n_vx_cdf* columns)"
                 )
             if not query.cdf_threshold_channel_localizations:
                 raise NotImplementedError(

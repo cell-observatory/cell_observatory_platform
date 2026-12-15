@@ -298,14 +298,14 @@ def test_channel_key_pattern_matches_channel_idx_not_array_position():
 
 
 def test_cdf_clause_is_a_channel_aligned_array_subscript():
-    """occupancy_cdf* is "Length C (= channel_size), aligned to channel_idx",
+    """n_vx_cdf* is "Length C (= channel_size), aligned to channel_idx",
     mask slots null -- so one subscript, no length branch, and no
     mask-channels-sort-last invariant to guard."""
     where = FilterBuilder.build_where_sql(
         _resolved(),
         QuerySpec(cdf_threshold=150, cdf_threshold_channel_localizations=["membrane"]),
     )
-    assert "(s.occupancy_cdf90)[array_position(s.localization, 'membrane')] >= 150.0" in where
+    assert "(s.n_vx_cdf90)[array_position(s.localization, 'membrane')] >= 150.0" in where
     assert "jsonb_array_elements_text" not in where
     assert "jsonb_typeof" not in where
     # the "does this ROI have the channel" half is an indexed semi-join; only the
