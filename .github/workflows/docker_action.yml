@@ -417,13 +417,19 @@ jobs:
     outputs:
       output1: ${{ steps.apptainer_build_definition_file.outcome }}
     steps:
+      # the cache action does not expand ~, and its post step fails if the folder is missing
+      - name: Resolve ~/built_SIF
+        run: |
+          mkdir -p "$HOME/built_SIF"
+          echo "BUILT_SIF_DIR=$HOME/built_SIF" >> "$GITHUB_ENV"
+
       - name: Cache folder ~/built_SIF
         # uses: dmilkie/local-cache@main
         uses: MasterworksIO/action-local-cache@2
         with:
           # base: /home/mosaic/.cache/github_action_local_cache
           strategy: copy
-          path: /home/mosaic/built_SIF
+          path: ${{ env.BUILT_SIF_DIR }}
           key: built_SIF_${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}-app-${{ hashFiles('**/apptainerfile.def') }}-dockerfile-${{ hashFiles('**/Dockerfile') }}
 
       - name: Copy cached apptainer to ${{ needs.get-bootstrap-sif-and-paths.outputs.BUILT_SIF_PATH}} if checksums pass
@@ -474,13 +480,19 @@ jobs:
         get-bootstrap-sif-and-paths,
       ]
     steps:
+      # the cache action does not expand ~, and its post step fails if the folder is missing
+      - name: Resolve ~/built_SIF
+        run: |
+          mkdir -p "$HOME/built_SIF"
+          echo "BUILT_SIF_DIR=$HOME/built_SIF" >> "$GITHUB_ENV"
+
       - name: Cache folder ~/built_SIF
         # uses: dmilkie/local-cache@main
         uses: MasterworksIO/action-local-cache@2
         with:
           # base: /home/mosaic/.cache/github_action_local_cache
           strategy: copy
-          path: /home/mosaic/built_SIF
+          path: ${{ env.BUILT_SIF_DIR }}
           key: built_SIF_${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}-app-${{ hashFiles('**/apptainerfile.def') }}-dockerfile-${{ hashFiles('**/Dockerfile') }}
 
       - name: Build "${{ needs.sif_path.outputs.SIF_PATH }}_${{ env.TORCH_VERSION }}.sif" from docker://${{ needs.docker-push.outputs.IMAGENAME }}
@@ -775,10 +787,10 @@ jobs:
       #   continue-on-error: true
       #   run: |
       #     ls -alhXR ~/.cache/TESTMON
-      - name: List /home/mosaic/built_SIF folder
+      - name: List ~/built_SIF folder
         continue-on-error: true
         run: |
-          ls -alhXR /home/mosaic/built_SIF
+          ls -alhXR ~/built_SIF
 
         # - name: Surface failing tests
         #   if: always()
