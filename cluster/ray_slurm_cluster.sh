@@ -40,6 +40,9 @@ job_scratch="${SCRATCH_ROOT}/${SLURM_JOB_ID:?SLURM_JOB_ID unset: run this under 
 NODE_LOCAL_STORE_ROOT="${job_scratch}/node_local_store"
 mkdir -p "$NODE_LOCAL_STORE_ROOT"
 export SCRATCH_ROOT NODE_LOCAL_STORE_ROOT
+# Name this job's shared memory buffers psm_<job id>_* (data/datasets/buffers.py), so that
+# cleanup.py and clean_shm.sh remove only these and not the user's other jobs' on the node.
+export APPTAINERENV_COD_SHM_PREFIX="psm_${SLURM_JOB_ID}_"
 echo "Using job scratch: $job_scratch"
 echo "Using NODE_LOCAL_STORE_ROOT: $NODE_LOCAL_STORE_ROOT"
 
@@ -283,7 +286,7 @@ cleanup_node() {
             done
             kill -KILL \"\$pid\" 2>/dev/null || true
         fi
-        bash $DIR/clean_shm.sh || true
+        bash $DIR/clean_shm.sh $SLURM_JOB_ID || true
         apptainer exec instance://$db_instance pg_ctl -D /var/lib/postgresql/data -m fast stop -w -t 30 \
             >/dev/null 2>&1 || true
         apptainer instance stop $db_instance >/dev/null 2>&1 || true

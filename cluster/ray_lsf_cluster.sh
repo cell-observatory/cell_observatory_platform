@@ -44,6 +44,9 @@ job_scratch="${SCRATCH_ROOT}/${LSB_JOBID:?LSB_JOBID unset: run this under LSF}"
 NODE_LOCAL_STORE_ROOT="${job_scratch}/node_local_store"
 mkdir -p "$NODE_LOCAL_STORE_ROOT"
 export SCRATCH_ROOT NODE_LOCAL_STORE_ROOT
+# Name this job's shared memory buffers psm_<job id>_* (data/datasets/buffers.py), so that
+# cleanup.py and clean_shm.sh remove only these and not the user's other jobs' on the node.
+export APPTAINERENV_COD_SHM_PREFIX="psm_${LSB_JOBID}_"
 echo "Using job scratch: $job_scratch"
 echo "Using NODE_LOCAL_STORE_ROOT: $NODE_LOCAL_STORE_ROOT"
 
@@ -175,6 +178,7 @@ stop_db_and_remove_scratch_on_node() {
         apptainer exec instance://$db_instance pg_ctl -D /var/lib/postgresql/data -m fast stop -w -t 30 \
             >/dev/null 2>&1 || true
         apptainer instance stop $db_instance >/dev/null 2>&1 || true
+        bash $DIR/clean_shm.sh $LSB_JOBID || true
         rm -rf $job_scratch
         rmdir $tmpdir 2>/dev/null || true  # the empty mount point apptainer made for \$outdir
     " >/dev/null 2>&1 &
@@ -284,9 +288,9 @@ run_user_task() {
 #   `ray stop`, `cleanup.py`, or `clean_shm.sh`:
 #     - `ray stop` from a separate container has no view of the original
 #       ray runtime sockets, so it would be a no-op.
-#     - cleanup.py and clean_shm.sh are already owned by the trapped cleanup
-#       inside the worker/head container (and by LSF `-Ep clean_shm.sh` as
-#       a post-exec belt-and-suspenders).
+#     - cleanup.py already runs in the trapped cleanup inside the
+#       worker/head container, and clean_shm.sh in
+#       stop_db_and_remove_scratch_on_node (and as LSF's `-Ep` post-exec).
 #
 #   Postgres / apptainer instance shutdown is owned by stop_db_and_remove_scratch_on_node.
 cleanup_node() {

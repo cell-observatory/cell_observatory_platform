@@ -6,6 +6,7 @@ exit paths run for real; apptainer pretends to be postgres, the Ray head and wor
 
 import os
 import shutil
+import uuid
 import subprocess
 import tarfile
 from pathlib import Path
@@ -60,6 +61,9 @@ done
 shift
 serve() {  # a Ray node: record the pid like ray_start_*.sh, run until signalled
     echo $$ > "$tmpdir_src/$1"
+    # a buffer actor's shared memory, named like data/datasets/buffers.py does
+    shm="/dev/shm/${APPTAINERENV_COD_SHM_PREFIX}${1%.pid}_$$"
+    touch "$shm" && echo "$shm" >> "$FAKE_DIR/shm_made"
     touch "$FAKE_DIR/serving_$1"
     # stopping takes a moment, and the cleanup must wait for it before it stops the database
     trap '"$FAKE_REAL_SLEEP" 0.5; echo "ray node stopped on ${FAKE_HOST:-local}" >> "$FAKE_DIR/calls"; exit 143' TERM
@@ -123,7 +127,15 @@ def fake_env(tmp_path):
     other = tmp_path / "scratch" / "tester" / "other_job"
     other.mkdir(parents=True)
     (other / "keep").write_text("x")
-    yield {"tmp": tmp_path, "env": env, "snapshot": snapshot, "fake_dir": fake_dir, "other": other}
+    # and its shared memory: job 42420, whose names job 4242's prefix must not match
+    other_shm = Path(f"/dev/shm/psm_{JOB_ID}0_{uuid.uuid4().hex[:8]}")
+    other_shm.touch()
+    yield {"tmp": tmp_path, "env": env, "snapshot": snapshot, "fake_dir": fake_dir, "other": other,
+           "other_shm": other_shm}
+    other_shm.unlink(missing_ok=True)
+    made = fake_dir / "shm_made"
+    for name in made.read_text().split() if made.exists() else []:
+        Path(name).unlink(missing_ok=True)
     mount_points = fake_dir / "mount_points"
     for name in set(mount_points.read_text().split()) if mount_points.exists() else []:
         shutil.rmtree(name, ignore_errors=True)
@@ -173,8 +185,15 @@ def _assert_cleaned(fake_env, calls):
         if line.startswith("database stopped on "):
             host = line.split()[-1]
             assert f"ray node stopped on {host}" not in lines[i:], f"database on {host} stopped before its Ray node"
+    assert fake_env["other_shm"].exists()
     mount_points = set((fake_env["fake_dir"] / "mount_points").read_text().split())
     assert mount_points and not [m for m in mount_points if Path(m).exists()], mount_points
+
+
+def _assert_shm_removed(fake_env, prefix):
+    made = (fake_env["fake_dir"] / "shm_made").read_text().split()
+    assert made and all(Path(m).name.startswith(prefix) for m in made), made
+    assert not [m for m in made if Path(m).exists()]
 
 
 @pytest.mark.parametrize("launcher", ["ray_lsf_cluster.sh", "ray_slurm_cluster.sh"])
@@ -189,6 +208,7 @@ def test_cluster_job_exits_with_task_rc_and_removes_its_scratch(fake_env, launch
     assert {"ray node stopped on hostA", "ray node stopped on hostB"} <= set(calls.splitlines())
     if "lsf" in launcher:
         assert (outdir / "chain_last_exit").read_text().split()[0] == "3"
+    _assert_shm_removed(fake_env, f"psm_{JOB_ID}_")
 
 
 @pytest.mark.parametrize("launcher", ["ray_lsf_cluster.sh", "ray_slurm_cluster.sh", "ray_local_cluster.sh"])
@@ -209,3 +229,4 @@ def test_local_run_exits_with_task_rc_and_removes_its_scratch(fake_env):
     assert "instance://cod_db_" in calls
     assert "port=55441" not in calls
     assert "ray node stopped on local" in calls.splitlines()
+    _assert_shm_removed(fake_env, "psm_")
