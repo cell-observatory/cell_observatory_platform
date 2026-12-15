@@ -132,6 +132,8 @@ class NumaNodeAffinityScheduler:
         return self.schedule_actor(gpu_numa)
 
     def schedule_actor(self, requested_numa: int) -> int:
+        if not self.numa_nodes:  # topology hidden (e.g. no /sys): nothing to place against
+            return requested_numa
         if self.policy == "distance":
             if requested_numa not in self.numa_nodes:
                 raise ValueError(f"Requested NUMA node {requested_numa} is not valid. "

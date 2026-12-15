@@ -558,21 +558,34 @@ def torch_gpu_to_numa(torch_idx: int) -> Dict:
                 "candidates": candidates,
             }
 
-    raise RuntimeError(f"Cannot determine NUMA node for torch GPU index {torch_idx}, PCI {pci}")
+    # 3) topology hidden (e.g. a sandbox without /sys): node 0 still labels buffers and
+    #    scheduler maps; bind_current_process_to_node then skips pinning
+    logger.warning(
+        f"Cannot determine NUMA node for torch GPU index {torch_idx}, PCI {pci}; using node 0"
+    )
+    return {"torch_index": torch_idx, "pci_bus_id": pci, "numa_node": 0, "method": "fallback"}
 
 
 def bind_current_process_to_node(node: int):
-    from numa import schedule, memory  # lazy (see module-level note)
-
+    """Pin this process's CPUs and memory to NUMA ``node``; returns the node, or None when
+    pinning is skipped. Pinning only helps throughput, so a node whose CPUs are unknown
+    (no /sys) or outside the job's cpuset (a partial-node allocation) is not an error."""
     if node is None:
-        raise RuntimeError("Cannot bind: NUMA node is None")
+        logger.warning("NUMA node unknown; running unpinned")
+        return None
     target = set(cpus_for_node(node))
     if not target:
-        raise RuntimeError(f"Node {node} has no CPUs")
+        logger.warning(f"NUMA node {node} lists no CPUs (is /sys visible?); running unpinned")
+        return None
     allowed = set(os.sched_getaffinity(0))
     chosen = sorted(target & allowed)
     if not chosen:
-        raise RuntimeError(f"Node {node} CPUs not in current cpuset; allowed={sorted(allowed)}")
+        logger.warning(
+            f"NUMA node {node} CPUs are outside this job's cpuset {sorted(allowed)}; running unpinned"
+        )
+        return None
+    from numa import schedule, memory  # lazy (see module-level note)
+
     try:
         schedule.run_on_nodes(node)
         memory.set_membind_nodes(node)

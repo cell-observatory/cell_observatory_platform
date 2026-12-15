@@ -90,3 +90,45 @@ def test_inference_context_restores_previous_mode(was_training):
         assert all(not m.training for m in model.modules())
     assert model.training is was_training
     assert model[1].training is was_training
+
+
+# ------------------------------------------------- NUMA lookup and pinning
+# Pinning is a performance optimization: when the topology is hidden (a sandbox without
+# /sys) or the job's cpuset excludes the GPU's NUMA node (a partial-node allocation), the
+# run must continue unpinned instead of crashing.
+from cell_observatory_platform.utils import context as ctx
+
+
+def test_torch_gpu_to_numa_falls_back_to_node_0_without_sysfs(monkeypatch):
+    monkeypatch.setattr(ctx, "_nvml_handle_for_torch_index", lambda i: object())
+    monkeypatch.setattr(ctx, "_pci_bus_id", lambda h: "00000000:17:00.0")
+    monkeypatch.setattr(ctx, "_numa_from_sysfs", lambda pci: None)
+    monkeypatch.setattr(ctx, "_local_cpulist_for_dev", lambda pci: [])
+    info = ctx.torch_gpu_to_numa(0)
+    assert info["numa_node"] == 0
+    assert info["method"] == "fallback"
+
+
+@pytest.mark.parametrize(
+    "node_cpus, allowed",
+    [
+        ([8, 9], {0, 1}),  # GPU's NUMA node is outside the job's cpuset
+        ([], {0, 1}),      # node CPUs unknown (no /sys)
+    ],
+)
+def test_bind_skips_pinning_when_node_cpus_are_not_usable(monkeypatch, node_cpus, allowed):
+    monkeypatch.setattr(ctx, "cpus_for_node", lambda n: node_cpus)
+    monkeypatch.setattr(ctx.os, "sched_getaffinity", lambda pid: set(allowed))
+    set_calls = []
+    monkeypatch.setattr(ctx.os, "sched_setaffinity", lambda pid, cpus: set_calls.append(cpus))
+    assert ctx.bind_current_process_to_node(3) is None
+    assert set_calls == []
+
+
+def test_numa_scheduler_without_topology_returns_requested_node(monkeypatch):
+    from cell_observatory_platform.data.datasets import schedulers
+
+    monkeypatch.setattr(schedulers, "list_numa_nodes", lambda: [])
+    cls = schedulers.NumaNodeAffinityScheduler.__ray_actor_class__
+    sched = cls(node_id=0, gpu_numa_nodes=[0], gpu_to_numa_map={0: 0})
+    assert sched.schedule_actor_for_gpu(0) == 0
