@@ -25,6 +25,8 @@ env:
   BRANCH: ${{ github.head_ref || github.ref_name }} # 'main' or 'develop'
   PYTEST: python -m pytest --cache-clear -vvv --color=yes --disable-warnings -r fEX -s --log-cli-level=DEBUG -o log_cli=true --junit-xml=test_results/test-results # will get appended with _data.xml, _utils.xml, _models.xml, _training.xml later...
   TESTING: ${{ true }} # skip tests if we have this branch name
+  # arm64 builds under QEMU emulation and takes much longer, so only develop, main and tags publish it
+  DOCKER_PLATFORMS: ${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
   # TESTMON_DATAFILE: ~/.cache/TESTMON/.testmondata  # where testmon stores its data file
 
 jobs:
@@ -156,7 +158,7 @@ jobs:
           context: .
           file: ./Dockerfile
           push: false
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ env.DOCKER_PLATFORMS }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
@@ -175,8 +177,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    outputs:
-      IMAGENAME: ${{ steps.get-build-name.outputs.IMAGENAME }}
     steps:
       - name: Dump GitHub context
         env:
@@ -254,7 +254,7 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ env.DOCKER_PLATFORMS }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -263,10 +263,6 @@ jobs:
           target: ${{ env.TORCH_VERSION }}
           provenance: false # disable provenance to avoid unknown/unknown
           sbom: false # disable sbom to avoid unknown/unknown
-
-      - id: get-build-name
-        run: |
-          echo "IMAGENAME=${{ fromJSON(steps.docker-push.outputs.metadata)['image.name'] }}" >> "$GITHUB_OUTPUT"
 
   sif_path:
     runs-on:
@@ -472,14 +468,44 @@ jobs:
       contents: write
       packages: write
       checks: write
+      actions: read # to wait for this run's docker-push job
+    # Not `needs: docker-push`: GitHub can only skip this job once all its needs finish, and
+    # apptainer-test needs this job, so the tests would wait for the Docker build every run.
     needs:
       [
-        docker-push,
         sif_path,
         build_SIF_file_from_apptainerfile,
         get-bootstrap-sif-and-paths,
       ]
     steps:
+      - name: Wait for this run's docker-push job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jobs="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          for _ in $(seq 1 240); do
+            state=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$jobs" \
+              | jq -r '.jobs[] | select(.name == "docker-push") | "\(.status) \(.conclusion)"')
+            echo "docker-push: ${state:-not started}"
+            case "$state" in
+              "completed success") exit 0 ;;
+              completed*) echo "docker-push did not succeed"; exit 1 ;;
+            esac
+            sleep 60
+          done
+          echo "timed out waiting for docker-push"; exit 1
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: |
+            type=schedule
+            type=ref,suffix=_${{ env.TORCH_VERSION }},event=branch
+            type=ref,suffix=_${{ env.TORCH_VERSION }},event=tag
+            type=ref,suffix=_${{ env.TORCH_VERSION }},event=pr
+
       # the cache action does not expand ~, and its post step fails if the folder is missing
       - name: Resolve ~/built_SIF
         run: |
@@ -495,10 +521,10 @@ jobs:
           path: ${{ env.BUILT_SIF_DIR }}
           key: built_SIF_${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}-app-${{ hashFiles('**/apptainerfile.def') }}-dockerfile-${{ hashFiles('**/Dockerfile') }}
 
-      - name: Build "${{ needs.sif_path.outputs.SIF_PATH }}_${{ env.TORCH_VERSION }}.sif" from docker://${{ needs.docker-push.outputs.IMAGENAME }}
+      - name: Build "${{ needs.sif_path.outputs.SIF_PATH }}_${{ env.TORCH_VERSION }}.sif" from docker://${{ fromJSON(steps.meta.outputs.json).tags[0] }}
         id: apptainer_build_docker_image
         run: |
-          apptainer build --nv --force ${{ needs.get-bootstrap-sif-and-paths.outputs.BUILT_SIF_PATH }} docker://${{ needs.docker-push.outputs.IMAGENAME }}
+          apptainer build --nv --force ${{ needs.get-bootstrap-sif-and-paths.outputs.BUILT_SIF_PATH }} docker://${{ fromJSON(steps.meta.outputs.json).tags[0] }}
                       
           echo "done building ${{ needs.get-bootstrap-sif-and-paths.outputs.BUILT_SIF_PATH }}, now copying to ~/built_SIF for caching"
           mkdir -p ~/built_SIF

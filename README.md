@@ -121,6 +121,7 @@ apptainer pull --arch amd64 --force develop_torch_26_01.sif docker://ghcr.io/cel
 ```
 
 ### arm64/aarch64
+Only `develop`, `main` and git-tag images include arm64; feature-branch images are amd64 only.
 ```shell
 apptainer pull --arch arm64 --force develop_torch_26_01_arm64.sif docker://ghcr.io/cell-observatory/cell_observatory_platform:develop_torch_26_01
 ```
