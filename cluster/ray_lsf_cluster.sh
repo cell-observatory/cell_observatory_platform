@@ -13,10 +13,11 @@ export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 # Containers inherit this environment: keep packages in ~/.local from shadowing the
 # image's (a stale user-site ops3d broke training).
 export PYTHONNOUSERSITE=1
-# Build JIT kernels (DeepSpeed ops, CuPy) in the container's /scratch, this job's node-local
-# training scratch, instead of one home cache shared by every node and GPU type.
+# Build JIT kernels (DeepSpeed ops, CuPy, Triton) in the container's /scratch, this job's
+# node-local training scratch, instead of one home cache shared by every node and GPU type.
 export APPTAINERENV_TORCH_EXTENSIONS_DIR=/scratch/torch_extensions
 export APPTAINERENV_CUPY_CACHE_DIR=/scratch/cupy_kernel_cache
+export APPTAINERENV_TRITON_CACHE_DIR=/scratch/triton_cache
 export USER_POSTEXEC=/workspace/cell_observatory_platform/cluster/clean_shm.sh
 
 # parse args from `args_parser.sh` getopts
@@ -34,29 +35,30 @@ chain_job_start "$outdir"
 tmpdir=/tmp/symlink_$(uuidgen | cut -d "-" -f5)
 echo "Create symlink: $outdir -> $tmpdir"
 
-# Node-local scratch: default to /scratch/$USER (Janelia convention).
-# If the submit wrapper already exports SCRATCH_ROOT or NODE_LOCAL_STORE_ROOT,
-# those explicit values win. Otherwise derive everything from /scratch/$USER.
+# Node-local scratch: default to /scratch/$USER (Janelia convention); a SCRATCH_ROOT
+# exported by the submit wrapper wins. Everything this job writes there goes under its own
+# job_scratch (/scratch/$USER/$LSB_JOBID), so jobs on one node don't share files, and
+# do_cleanup removes it on every node.
 SCRATCH_ROOT="${SCRATCH_ROOT:-/scratch/$USER}"
-NODE_LOCAL_STORE_ROOT="${SCRATCH_ROOT}/node_local_store"
+job_scratch="${SCRATCH_ROOT}/${LSB_JOBID:?LSB_JOBID unset: run this under LSF}"
+NODE_LOCAL_STORE_ROOT="${job_scratch}/node_local_store"
 mkdir -p "$NODE_LOCAL_STORE_ROOT"
 export SCRATCH_ROOT NODE_LOCAL_STORE_ROOT
-echo "Using SCRATCH_ROOT: $SCRATCH_ROOT"
+echo "Using job scratch: $job_scratch"
 echo "Using NODE_LOCAL_STORE_ROOT: $NODE_LOCAL_STORE_ROOT"
 
 # Segregate ephemeral /scratch (wiped by cleanup.py) from the postgres sandbox
 # (which must persist for the lifetime of the job):
 #   training_scratch -> bound to /scratch in ray containers; safe to nuke
 #   pgdata_dir       -> the snapshot's postgres data dir, served by the
-#                       postgres_image SIF (apptainer instance "mysql"); NOT
+#                       postgres_image SIF (apptainer instance $db_instance); NOT
 #                       bound to /scratch, so cleanup.py can't reach it
-training_scratch="${SCRATCH_ROOT}/training"
-pgdb_root="${SCRATCH_ROOT}/pgdb"
+training_scratch="${job_scratch}/training"
+pgdb_root="${job_scratch}/pgdb"
 pgdata_dir="${pgdb_root}/pgdata"
 pgrun_dir="${pgdb_root}/run"
 snapshot_tar="${pgdb_root}/snapshot.tar.zst"
-
-: "${SUPABASE_LOCAL_PORT:?SUPABASE_LOCAL_PORT must be set in the environment (see .env)}"
+db_instance="cod_db_${LSB_JOBID}"
 
 ############################## SETUP PORTS
 
@@ -71,6 +73,12 @@ dashboard_port=$(getfreeport "$port")
 echo "Dashboard will use port: $dashboard_port"
 export dashboard_port
 
+# This job's local postgres port, the same on every node: a free one on the head node, so
+# jobs on one node don't share a database. Ray actors and the task read it from the environment.
+SUPABASE_LOCAL_PORT=$(getfreeport "$port" "$dashboard_port" "$((dashboard_port + 1))")
+echo "Local database will use port: $SUPABASE_LOCAL_PORT"
+export SUPABASE_LOCAL_PORT
+
 # Get allocated hosts from LSF
 hosts=()
 for host in $(cat $LSB_DJOB_HOSTFILE | uniq); do
@@ -78,6 +86,7 @@ for host in $(cat $LSB_DJOB_HOSTFILE | uniq); do
     hosts+=($host)
 done
 echo "The host list is: ${hosts[@]}"
+workers=("${hosts[@]:1}")
 
 head_node=${hosts[0]}
 head_node_ip=$(getent hosts $head_node | awk '{ print $1 }')
@@ -128,7 +137,7 @@ start_local_db_on_node() {
 
     echo "Starting local database on $host"
     blaunch -z "$host" "
-        apptainer instance stop mysql >/dev/null 2>&1 || true
+        apptainer instance stop $db_instance >/dev/null 2>&1 || true
         # Defensive scrub: if a previous job died before pg_ctl stop could
         # run, postmaster.pid will be left in pgdata and the next
         # postgres start will FATAL. Only safe to delete iff no postgres
@@ -142,8 +151,8 @@ start_local_db_on_node() {
             apptainer instance start --no-mount proc \
                 --bind $pgdata_dir:/var/lib/postgresql/data \
                 --bind $pgrun_dir:/var/run/postgresql \
-                $postgres_image mysql
-        apptainer exec instance://mysql postgres \
+                $postgres_image $db_instance
+        apptainer exec instance://$db_instance postgres \
             -D /var/lib/postgresql/data \
             -c 'listen_addresses=127.0.0.1' \
             -c 'port=$SUPABASE_LOCAL_PORT'
@@ -151,26 +160,29 @@ start_local_db_on_node() {
     out_pid=$!
 }
 
-# stop_local_db_on_node <host> <out_pid_array>
-#   Gracefully shut down postgres inside the running mysql instance, then
-#   stop the apptainer instance itself. Without the pg_ctl step, `apptainer
-#   instance stop` only signals the instance's main process (the sandbox
-#   runscript); the exec'd postgres is reaped by namespace teardown, leaving
-#   postmaster.pid orphaned in pgdata and blocking the next startup.
-stop_local_db_on_node() {
+# stop_db_and_remove_scratch_on_node <host> <out_pid_array>
+#   Gracefully shut down postgres inside the running $db_instance instance,
+#   stop the apptainer instance itself, then delete this job's scratch on
+#   <host> (Janelia: clean /scratch/$USER before the job ends). Without the
+#   pg_ctl step, `apptainer instance stop` only signals the instance's main
+#   process (the sandbox runscript); the exec'd postgres is reaped by
+#   namespace teardown, possibly still writing to pgdata.
+stop_db_and_remove_scratch_on_node() {
     local host=$1
     local -n out_pids=$2
 
     blaunch -z "$host" "
-        apptainer exec instance://mysql pg_ctl -D /var/lib/postgresql/data -m fast stop -w -t 30 \
+        apptainer exec instance://$db_instance pg_ctl -D /var/lib/postgresql/data -m fast stop -w -t 30 \
             >/dev/null 2>&1 || true
-        apptainer instance stop mysql >/dev/null 2>&1 || true
+        apptainer instance stop $db_instance >/dev/null 2>&1 || true
+        rm -rf $job_scratch
+        rmdir $tmpdir 2>/dev/null || true  # the empty mount point apptainer made for \$outdir
     " >/dev/null 2>&1 &
     out_pids+=($!)
 }
 
 # wait_for_local_db_on_node <host> <host_ip>
-#   Block until pg_isready (run inside the mysql apptainer instance on
+#   Block until pg_isready (run inside the $db_instance apptainer instance on
 #   <host>) reports the DB is accepting TCP connections, or fail after ~120s.
 wait_for_local_db_on_node() {
     local host=$1
@@ -179,7 +191,7 @@ wait_for_local_db_on_node() {
     echo "Waiting for local database on $host to be ready"
     blaunch -z "$host" "
         for ((attempt=1; attempt<=60; attempt++)); do
-            if apptainer exec instance://mysql pg_isready -h 127.0.0.1 -p $SUPABASE_LOCAL_PORT -U postgres -d postgres >/dev/null 2>&1; then
+            if apptainer exec instance://$db_instance pg_isready -h 127.0.0.1 -p $SUPABASE_LOCAL_PORT -U postgres -d postgres >/dev/null 2>&1; then
                 echo \"Local DB on $host ready (attempt \$attempt)\"
                 exit 0
             fi
@@ -276,7 +288,7 @@ run_user_task() {
 #       inside the worker/head container (and by LSF `-Ep clean_shm.sh` as
 #       a post-exec belt-and-suspenders).
 #
-#   Postgres / apptainer instance shutdown is owned by stop_local_db_on_node.
+#   Postgres / apptainer instance shutdown is owned by stop_db_and_remove_scratch_on_node.
 cleanup_node() {
     local host=$1
     local tmpdir_bindsrc=$2
@@ -303,7 +315,12 @@ cleanup_node() {
 #   Two-phase fan-out:
 #     1. Signal head + every worker (in parallel) and wait for their trapped
 #        cleanups to drain.
-#     2. Gracefully stop postgres + apptainer instance on every node.
+#     2. Gracefully stop postgres + apptainer instance on every node, and
+#        delete the job's scratch there.
+#   Then wait for the backgrounded blaunches (postgres, ray head/workers) to
+#   end, so the job ends with the task's exit code. One still running after
+#   the grace period would keep the allocation in RUN until the run limit:
+#   then bkill the job instead.
 #   Idempotent via _ORCH_CLEANED guard so re-entry from a second TERM (or
 #   the LSF runlimit) does not double-fan-out and race the first round of
 #   blaunches into "Failed while waiting for tasks to finish".
@@ -312,37 +329,41 @@ do_cleanup() {
     (( _ORCH_CLEANED )) && return
     _ORCH_CLEANED=1
 
-    local out_pids=()
-    cleanup_node "$head_node" "$outdir" "cleanup_head.pid" out_pids
+    local node_pids=()
+    cleanup_node "$head_node" "$outdir" "cleanup_head.pid" node_pids
     local i=0
-    for host in "${workers[@]:-}"; do
-        cleanup_node "$host" "$outdir/ray_worker_$i" "cleanup_${i}.pid" out_pids
+    for host in "${workers[@]}"; do
+        cleanup_node "$host" "$outdir/ray_worker_$i" "cleanup_${i}.pid" node_pids
         i=$((i+1))
     done
-    for pid in "${out_pids[@]}"; do wait "$pid" || true; done
+    for pid in "${node_pids[@]}"; do wait "$pid" || true; done
 
-    out_pids=()
-    stop_local_db_on_node "$head_node" out_pids
-    for host in "${workers[@]:-}"; do
-        stop_local_db_on_node "$host" out_pids
+    node_pids=()
+    stop_db_and_remove_scratch_on_node "$head_node" node_pids
+    for host in "${workers[@]}"; do
+        stop_db_and_remove_scratch_on_node "$host" node_pids
     done
-    for pid in "${out_pids[@]}"; do wait "$pid" || true; done
+    for pid in "${node_pids[@]}"; do wait "$pid" || true; done
 
     echo "Cleanup complete"
 
-    # Buffer for any straggling blaunch tear-downs, then hard-kill the LSF
-    # allocation. Without this, if anything in the orchestrator shell aborts
-    # (e.g. parse error from editing this script mid-run) the workers'
-    # backgrounded blaunches can keep the allocation in RUN until runlimit.
-    sleep 120
-    # Record this link's outcome for the job chain BEFORE the bkill below: the
-    # kill ends the shell, so an EXIT trap would never get to write it.
-    if type chain_record_exit >/dev/null 2>&1; then
-        chain_record_exit "${JOB_RC:-0}" "$outdir"
+    local deadline=$((SECONDS + 120))
+    while [ -n "$(jobs -pr)" ] && (( SECONDS < deadline )); do sleep 2; done
+    if [ -n "$(jobs -pr)" ]; then
+        echo "Steps still running after cleanup: $(jobs -pr | tr '\n' ' '); ending the job with bkill" >&2
+        # the kill ends this shell before the EXIT trap could record the chain link
+        chain_record_exit "${JOB_RC:-1}" "$outdir"
+        bkill "$LSB_JOBID"
     fi
-    echo "Shutting down the job"
-    bkill "$LSB_JOBID"
 }
+
+# Set before anything starts, so a failed start also stops the databases and removes the
+# scratch on every node. The EXIT trap replaces chain_job_start's, so it records the link too.
+# Pid files left in $outdir by an earlier job (a chain link) must not be signalled.
+rm -f "$outdir"/cleanup_head.pid "$outdir"/ray_worker_*/cleanup_*.pid
+trap 'rc=$?; do_cleanup; chain_record_exit "${JOB_RC:-$rc}" "$outdir"' EXIT
+trap 'JOB_RC=130; exit 130' INT   # SIGINT
+trap 'JOB_RC=143; exit 143' TERM  # SIGTERM / TERM_RUNLIMIT
 
 ############################## START HEAD NODE
 
@@ -375,17 +396,16 @@ check_headnode="apptainer exec --nv \
     --bind $bind \
     --bind $outdir:$tmpdir \
     $env ray status --address $head_node_ip:$port"
-while ! $check_headnode; do
-    echo "Waiting for head node..."
-    sleep 3
-done
+if ! wait_for_head 600 "$head_bg_pid" $check_headnode; then
+    do_cleanup
+    exit 1
+fi
 
 ############################## ADD WORKER NODES
 
 worker_pids=()
 db_worker_pids=()
 worker_ips=()
-workers=("${hosts[@]:1}")
 i=0
 for host in "${workers[@]}"; do
     worker_ip=$(getent hosts "$host" | awk '{ print $1 }')
@@ -403,9 +423,6 @@ for host in "${workers[@]}"; do
 done
 
 ############################## RUN WORKLOAD
-
-trap 'JOB_RC=130; do_cleanup; exit 130' INT  # SIGINT
-trap 'JOB_RC=143; do_cleanup; exit 143' TERM # SIGTERM / TERM_RUNLIMIT
 
 # Multi-node ray cluster status gate.
 wait_for_ray_cluster "$nodes"

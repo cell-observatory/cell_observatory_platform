@@ -13,10 +13,11 @@ export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 # Containers inherit this environment: keep packages in ~/.local from shadowing the
 # image's (a stale user-site ops3d broke training).
 export PYTHONNOUSERSITE=1
-# Build JIT kernels (DeepSpeed ops, CuPy) in the container's /scratch, this job's node-local
-# training scratch, instead of one home cache shared by every node and GPU type.
+# Build JIT kernels (DeepSpeed ops, CuPy, Triton) in the container's /scratch, this job's
+# node-local training scratch, instead of one home cache shared by every node and GPU type.
 export APPTAINERENV_TORCH_EXTENSIONS_DIR=/scratch/torch_extensions
 export APPTAINERENV_CUPY_CACHE_DIR=/scratch/cupy_kernel_cache
+export APPTAINERENV_TRITON_CACHE_DIR=/scratch/triton_cache
 
 # parse args from `args_parser.sh` getopts
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -30,13 +31,16 @@ echo "Create symlink: $outdir -> $tmpdir"
 # Set SCRATCH_ROOT to a user-writable, node-local scratch directory.
 # If running under Slurm, prefer SLURM_TMPDIR if defined (some clusters provide this as per-job tmp space),
 # else fall back to TMPDIR if defined (e.g., some Slurm setups or PrologFlags=Contain). If neither is set,
-# use /tmp/$USER as a last resort. Always scope scratch by user to avoid collisions.
-# NODE_LOCAL_STORE_ROOT is placed within SCRATCH_ROOT for consistency with other ray_*_cluster.sh scripts.
+# use /tmp/$USER as a last resort. Everything this job writes there goes under its own
+# job_scratch ($SCRATCH_ROOT/$SLURM_JOB_ID), so jobs on one node don't share files, and
+# do_cleanup removes it on every node.
+# NODE_LOCAL_STORE_ROOT is placed within it for consistency with other ray_*_cluster.sh scripts.
 SCRATCH_ROOT="${SLURM_TMPDIR:-${TMPDIR:-/tmp}}/${USER}"
-NODE_LOCAL_STORE_ROOT="${SCRATCH_ROOT}/node_local_store"
+job_scratch="${SCRATCH_ROOT}/${SLURM_JOB_ID:?SLURM_JOB_ID unset: run this under Slurm}"
+NODE_LOCAL_STORE_ROOT="${job_scratch}/node_local_store"
 mkdir -p "$NODE_LOCAL_STORE_ROOT"
 export SCRATCH_ROOT NODE_LOCAL_STORE_ROOT
-echo "Using SCRATCH_ROOT: $SCRATCH_ROOT"
+echo "Using job scratch: $job_scratch"
 echo "Using NODE_LOCAL_STORE_ROOT: $NODE_LOCAL_STORE_ROOT"
 
 # Segregate the ephemeral /scratch (which utils/cleanup.py wipes on every
@@ -44,21 +48,16 @@ echo "Using NODE_LOCAL_STORE_ROOT: $NODE_LOCAL_STORE_ROOT"
 # sandbox (which must persist for the lifetime of the job):
 #   training_scratch -> bound to /scratch in ray containers; safe to nuke
 #   pgdata_dir       -> the snapshot's postgres data dir, served by the
-#                       postgres_image SIF (apptainer instance "mysql"); NOT
+#                       postgres_image SIF (apptainer instance $db_instance); NOT
 #                       bound to /scratch, so cleanup.py can't reach it
 # Without this split, cleanup.py rmtree's the running PGDATA and postgres
 # self-shuts-down ~60s later when its postmaster.pid heartbeat fails.
-training_scratch="${SCRATCH_ROOT}/training"
-pgdb_root="${SCRATCH_ROOT}/pgdb"
+training_scratch="${job_scratch}/training"
+pgdb_root="${job_scratch}/pgdb"
 pgdata_dir="${pgdb_root}/pgdata"
 pgrun_dir="${pgdb_root}/run"
 snapshot_tar="${pgdb_root}/snapshot.tar.zst"
-
-# Local Postgres (apptainer instance "mysql") TCP port. Required by the
-# LocalArrowDatabase clients launched inside ray train workers; if it's not
-# exported the workers fall back to a default that doesn't match what we
-# start postgres on, and connections are refused.
-: "${SUPABASE_LOCAL_PORT:?SUPABASE_LOCAL_PORT must be set in the environment (see .env)}"
+db_instance="cod_db_${SLURM_JOB_ID}"
 
 ############################## SETUP PORTS
 
@@ -73,9 +72,17 @@ dashboard_port=$(getfreeport "$port")
 echo "Dashboard will use port: $dashboard_port"
 export dashboard_port
 
+# This job's local postgres TCP port, the same on every node: a free one on the head node,
+# so jobs on one node don't share a database. Required by the LocalArrowDatabase clients
+# launched inside ray train workers, which read it from the environment.
+SUPABASE_LOCAL_PORT=$(getfreeport "$port" "$dashboard_port" "$((dashboard_port + 1))")
+echo "Local database will use port: $SUPABASE_LOCAL_PORT"
+export SUPABASE_LOCAL_PORT
+
 hosts=$(scontrol show hostnames "$SLURM_JOB_NODELIST")
 readarray -t hosts <<< "$hosts"
 head_node=${hosts[0]}
+workers=("${hosts[@]:1}")
 head_node_ip=$(hostname --ip-address | awk '{ print $1 }')
 cluster_address="$head_node_ip:$port"
 
@@ -141,15 +148,15 @@ start_local_db_on_node() {
 
     echo "Starting local database on $host"
     srun --overlap -n1 -N1 -w "$host" bash -lc "
-        apptainer instance stop mysql >/dev/null 2>&1 || true
+        apptainer instance stop $db_instance >/dev/null 2>&1 || true
         rm -f $pgdata_dir/postmaster.pid $pgrun_dir/.s.PGSQL.*
         env -u APPTAINER_BIND -u APPTAINER_BINDPATH \
             -u SINGULARITY_BIND -u SINGULARITY_BINDPATH \
             apptainer instance start --no-mount proc \
                 --bind $pgdata_dir:/var/lib/postgresql/data \
                 --bind $pgrun_dir:/var/run/postgresql \
-                $postgres_image mysql
-        apptainer exec instance://mysql postgres \
+                $postgres_image $db_instance
+        apptainer exec instance://$db_instance postgres \
             -D /var/lib/postgresql/data \
             -c 'listen_addresses=127.0.0.1' \
             -c 'port=$SUPABASE_LOCAL_PORT'
@@ -158,7 +165,7 @@ start_local_db_on_node() {
 }
 
 # wait_for_local_db_on_node <host> <host_ip>
-#   Block until pg_isready (run inside the mysql apptainer instance on
+#   Block until pg_isready (run inside the $db_instance apptainer instance on
 #   <host>) reports the DB is accepting TCP connections on 127.0.0.1, or
 #   fail after ~120s. Single srun --overlap so we don't hammer slurm's
 #   step-creation rate limiter.
@@ -169,7 +176,7 @@ wait_for_local_db_on_node() {
     echo "Waiting for local database on $host to be ready"
     srun --overlap -n1 -N1 -w "$host" bash -lc "
         for ((attempt=1; attempt<=60; attempt++)); do
-            if apptainer exec instance://mysql pg_isready -h 127.0.0.1 -p $SUPABASE_LOCAL_PORT -U postgres -d postgres >/dev/null 2>&1; then
+            if apptainer exec instance://$db_instance pg_isready -h 127.0.0.1 -p $SUPABASE_LOCAL_PORT -U postgres -d postgres >/dev/null 2>&1; then
                 echo \"Local DB on $host ready (attempt \$attempt)\"
                 exit 0
             fi
@@ -215,6 +222,7 @@ start_ray_worker_on_node() {
     local -n out_pid=$3
 
     echo "Starting worker on: $host"
+    mkdir -p $outdir/ray_worker_$worker_id
     srun --overlap -n1 -N1 -w "$host" bash -lc "
         apptainer exec --userns --nv \
             --bind $storage_server \
@@ -248,11 +256,13 @@ wait_for_ray_cluster() {
 }
 
 # cleanup_node <host> <tmpdir_bindsrc> <pidfile_basename> <out_pid_array>
-#   Tear down ray and the local postgres instance on <host>. The cleanup
-#   pid file lives at <tmpdir>/<pidfile_basename> inside the container; on
-#   the host side that's <tmpdir_bindsrc>/<pidfile_basename>. No `ray stop`
-#   here: it would kill every ray process the user owns on the node, other
-#   jobs' included.
+#   Tear down ray, the local postgres instance and this job's scratch on
+#   <host>. SIGTERM the head/worker pid written into the bind-mounted tmpdir
+#   (host side: <tmpdir_bindsrc>/<pidfile_basename>) and wait for that
+#   process's own EXIT trap (ray_start_cluster.sh / ray_start_worker.sh) to
+#   stop the job's ray node and scrub its scratch; after the grace window,
+#   SIGKILL. No `ray stop` here: it would kill every ray process the user
+#   owns on the node, other jobs' included.
 #   Backgrounded; pushes the bg srun pid into <out_pid_array> (a nameref
 #   to a bash array in the caller's scope).
 cleanup_node() {
@@ -262,43 +272,42 @@ cleanup_node() {
     local -n out_pids=$4
 
     srun --overlap -n1 -N1 -w "$host" bash -lc "
-        apptainer exec --userns --nv \
-            --bind $storage_server \
-            --bind $workspace \
-            --bind $bind \
-            --bind $tmpdir_bindsrc:$tmpdir \
-            $env bash -lc '
-            pf=\"$tmpdir/$pidfile\"
-            GRACE_SECONDS=60
-            if [ -f \"\$pf\" ]; then
-                pid=\$(cat \"\$pf\")
-                kill -TERM \"\$pid\" 2>/dev/null || true
-                for ((i=0;i<GRACE_SECONDS;i++)); do
-                    kill -0 \"\$pid\" 2>/dev/null || break
-                    sleep 1
-                done
-            fi
-            # fallback: run cleanup ourselves
-            python3 /workspace/cell_observatory_platform/utils/cleanup.py || true
-            bash /workspace/cell_observatory_platform/cluster/clean_shm.sh || true
-            '
-        apptainer instance stop mysql >/dev/null 2>&1 || true
+        pf=\"$tmpdir_bindsrc/$pidfile\"
+        GRACE_SECONDS=60
+        if [ -f \"\$pf\" ]; then
+            pid=\$(cat \"\$pf\")
+            kill -TERM \"\$pid\" 2>/dev/null || true
+            for ((i=0;i<GRACE_SECONDS;i++)); do
+                kill -0 \"\$pid\" 2>/dev/null || break
+                sleep 1
+            done
+            kill -KILL \"\$pid\" 2>/dev/null || true
+        fi
+        bash $DIR/clean_shm.sh || true
+        apptainer exec instance://$db_instance pg_ctl -D /var/lib/postgresql/data -m fast stop -w -t 30 \
+            >/dev/null 2>&1 || true
+        apptainer instance stop $db_instance >/dev/null 2>&1 || true
+        rm -rf $job_scratch
+        rmdir $tmpdir 2>/dev/null || true  # the empty mount point apptainer made for \$outdir
     " >/dev/null 2>&1 &
     out_pids+=($!)
 }
 
 # do_cleanup
 #   Top-level cleanup orchestrator: tear down head + every worker in
-#   parallel, then scancel the slurm job. workers may be unset/empty if
-#   we abort before the worker loop runs — the for loop just becomes a
-#   no-op in that case.
+#   parallel. The job then ends with the task's exit code; Slurm ends the
+#   steps still running (postgres, ray head/workers) when the batch script
+#   exits. Idempotent, so the EXIT trap after an explicit call is a no-op.
+_ORCH_CLEANED=0
 do_cleanup() {
+    (( _ORCH_CLEANED )) && return
+    _ORCH_CLEANED=1
     local cleanup_jobs=()
 
     cleanup_node "$head_node" "$outdir" "cleanup_head.pid" cleanup_jobs
 
     local i=0
-    for host in "${workers[@]:-}"; do
+    for host in "${workers[@]}"; do
         cleanup_node "$host" "$outdir/ray_worker_$i" "cleanup_${i}.pid" cleanup_jobs
         i=$((i+1))
     done
@@ -306,11 +315,7 @@ do_cleanup() {
     for pid in "${cleanup_jobs[@]}"; do
         wait "$pid" || true
     done
-
-    sleep 120
-
-    echo "Shutting down the job"
-    scancel "$SLURM_JOB_ID"
+    echo "Cleanup complete"
 }
 
 # run_user_task
@@ -329,6 +334,13 @@ run_user_task() {
         --bind $NODE_LOCAL_STORE_ROOT:$NODE_LOCAL_STORE_ROOT \
         $env $tasks
 }
+
+# Set before anything starts, so a failed start also stops the databases and removes the
+# scratch on every node. Pid files left in $outdir by an earlier job must not be signalled.
+rm -f "$outdir"/cleanup_head.pid "$outdir"/ray_worker_*/cleanup_*.pid
+trap 'do_cleanup' EXIT
+trap 'exit 130' INT   # SIGINT
+trap 'exit 143' TERM  # SIGTERM: scancel, time limit
 
 ############################## START HEAD NODE
 
@@ -364,17 +376,16 @@ check_headnode="apptainer exec --nv \
     --bind $bind \
     --bind $outdir:$tmpdir \
     $env ray status --address $head_node_ip:$port"
-while ! $check_headnode; do
-    echo "Waiting for head node..."
-    sleep 3
-done
+if ! wait_for_head 600 "$head_bg_pid" $check_headnode; then
+    do_cleanup
+    exit 1
+fi
 
 ############################## ADD WORKER NODES
 
 worker_pids=()
 db_worker_pids=()
 worker_ips=()
-workers=("${hosts[@]:1}")
 i=0
 for host in "${workers[@]}"; do
     # Resolve worker host -> IPv4 once; needed below for the per-worker
@@ -395,11 +406,6 @@ for host in "${workers[@]}"; do
 done
 
 ############################## RUN WORKLOAD
-
-# trap 'do_cleanup' EXIT
-trap 'do_cleanup; exit 130' INT  # SIGINT
-trap 'do_cleanup; exit 143' TERM # SIGTERM like bkill
-trap 'do_cleanup; exit 140' TERM # TERM_RUNLIMIT
 
 # Multi-node ray cluster status gate.
 wait_for_ray_cluster "$nodes"
@@ -426,7 +432,7 @@ for idx in "${!db_check_hosts[@]}"; do
     host=${db_check_hosts[$idx]}
     host_ip=${db_check_ips[$idx]}
     # Each wait_for_local_db_on_node call internally launches a single
-    # `srun --overlap` that loops pg_isready inside the mysql instance.
+    # `srun --overlap` that loops pg_isready inside the $db_instance instance.
     # Wrap in a subshell + & so we can fan them out and collect results.
     ( wait_for_local_db_on_node "$host" "$host_ip" ) &
     db_check_pids+=("$!:$host")
@@ -448,9 +454,10 @@ if [ "$db_failed" -ne 0 ]; then
 fi
 
 run_user_task
+task_rc=$?
 
 ############################## CLEANUP
 
-echo "User tasks completed, starting cleanup"
+echo "User tasks completed (rc=$task_rc), starting cleanup"
 do_cleanup
-exit 0
+exit "$task_rc"

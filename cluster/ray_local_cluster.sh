@@ -7,16 +7,14 @@ export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 # Containers inherit this environment: keep packages in ~/.local from shadowing the
 # image's (a stale user-site ops3d broke training).
 export PYTHONNOUSERSITE=1
-# Build JIT kernels (DeepSpeed ops, CuPy) in the container's /scratch, this job's node-local
-# training scratch, instead of one home cache shared by every node and GPU type.
+# Build JIT kernels (DeepSpeed ops, CuPy, Triton) in the container's /scratch, this job's
+# node-local training scratch, instead of one home cache shared by every node and GPU type.
 export APPTAINERENV_TORCH_EXTENSIONS_DIR=/scratch/torch_extensions
 export APPTAINERENV_CUPY_CACHE_DIR=/scratch/cupy_kernel_cache
+export APPTAINERENV_TRITON_CACHE_DIR=/scratch/triton_cache
 
-: "${SUPABASE_LOCAL_PORT:?SUPABASE_LOCAL_PORT must be set in the environment}"
 : "${NODE_LOCAL_STORE_ROOT:?NODE_LOCAL_STORE_ROOT must be set in the environment}"
 SCRATCH_ROOT="${SCRATCH_ROOT:-$(dirname "$NODE_LOCAL_STORE_ROOT")}"
-# Ray workers and the task open the node-local store inside the container, as on LSF and Slurm
-mkdir -p "$NODE_LOCAL_STORE_ROOT"
 
 # parse args from `args_parser.sh` getopts
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -24,15 +22,21 @@ source "$DIR/args_parser.sh"
 source "$DIR/job_lib.sh"
 mkdir -p "$outdir"  # also when launched directly, not only through manager.py
 
-tmpdir=/tmp/symlink_$(uuidgen | cut -d "-" -f5)
+run_id=$(uuidgen | cut -d "-" -f5)
+tmpdir=/tmp/symlink_${run_id}
 echo "Create symlink: $outdir -> $tmpdir"
 
-training_scratch="${SCRATCH_ROOT}/training"
-pgdb_root="${SCRATCH_ROOT}/pgdb"
+# This run's own scratch (training scratch, DB copy, node-local store), so runs on one node
+# don't share files; the cleanup removes it when the run ends.
+run_scratch="${SCRATCH_ROOT}/ray_local_${run_id}"
+NODE_LOCAL_STORE_ROOT="${run_scratch}/node_local_store"
+export NODE_LOCAL_STORE_ROOT
+training_scratch="${run_scratch}/training"
+pgdb_root="${run_scratch}/pgdb"
 pgdata_dir="${pgdb_root}/pgdata"
 pgrun_dir="${pgdb_root}/run"
 snapshot_tar="${pgdb_root}/snapshot.tar.zst"
-mkdir -p "$training_scratch" "$pgrun_dir"
+db_instance="cod_db_${run_id}"
 
 ############################## SETUP PORTS
 # for debugging
@@ -46,6 +50,11 @@ dashboard_port=$(getfreeport "$port")
 echo "Dashboard will use port: $dashboard_port"
 export dashboard_port
 
+# This run's local postgres port: a free one, so runs on one node don't share a database
+SUPABASE_LOCAL_PORT=$(getfreeport "$port" "$dashboard_port" "$((dashboard_port + 1))")
+echo "Local database will use port: $SUPABASE_LOCAL_PORT"
+export SUPABASE_LOCAL_PORT
+
 ############################## FIND NODES/HOSTS
 
 head_node=$(hostname)
@@ -55,8 +64,6 @@ cluster_address="$head_node_ip:$port"
 export head_node
 export head_node_ip
 export cluster_address
-
-: "${SUPABASE_LOCAL_PORT:?SUPABASE_LOCAL_PORT must be set in the environment}"
 
 wait_for_local_db_from_training_image() {
     local host=$1
@@ -89,29 +96,42 @@ wait_for_local_db_from_training_image() {
     exit 1
 }
 
+############################## CLEANUP
+
+cleanup() {
+    ec=$?
+    echo "Running job cleanup (exit code: $ec)"
+    head_pid=$(cat "$outdir/cleanup_head.pid" 2>/dev/null || true)
+    if [[ -n "$head_pid" ]]; then
+        kill -TERM "$head_pid" 2>/dev/null || true
+        for _ in {1..120}; do
+            kill -0 "$head_pid" 2>/dev/null || break
+            sleep 1
+        done
+        kill -KILL "$head_pid" 2>/dev/null || true
+    fi
+    apptainer exec instance://"$db_instance" pg_ctl -D /var/lib/postgresql/data -m fast stop -w -t 30 \
+        >/dev/null 2>&1 || true
+    apptainer instance stop "$db_instance" >/dev/null 2>&1 || true
+    rm -rf "${run_scratch:?}"
+    rmdir "$tmpdir" 2>/dev/null || true  # the empty mount point apptainer made for $outdir
+}
+# Set before anything starts, so a failed start also stops the database and removes the scratch.
+# A pid file left in $outdir by an earlier run must not be signalled.
+rm -f "$outdir/cleanup_head.pid"
+trap cleanup EXIT
+trap 'exit 143' SIGTERM SIGINT
+
 ############################## START HEAD NODE
 
+mkdir -p "$training_scratch" "$pgrun_dir" "$NODE_LOCAL_STORE_ROOT"
 echo "Copying local database to head $head_node"
 rsync -avz --stats "$database_sandbox" "$snapshot_tar"
-# Extract once per snapshot: the stamp records which tarball (path + mtime + size) populated
-# $pgdata_dir, so back-to-back local runs on the same node skip the extract.
-snapshot_stamp="${pgdb_root}/.extracted_from"
-snapshot_id="$(stat -c '%n %Y %s' "$snapshot_tar")"
-if [ -f "${pgdata_dir}/PG_VERSION" ] && [ -f "$snapshot_stamp" ] && [ "$(cat "$snapshot_stamp")" = "$snapshot_id" ]; then
-  echo "Reusing extracted snapshot at ${pgdata_dir} (stamp matches)"
-else
-  rm -rf "$pgdata_dir" "$snapshot_stamp"
-  zstd -d -c "$snapshot_tar" | tar -xf - -C "$pgdb_root" pgdata
-  if [ ! -f "${pgdata_dir}/PG_VERSION" ]; then
-    echo "No pgdata/ in $database_sandbox: expected a cod_*_snapshot.tar.zst" >&2
-    exit 1
-  fi
-  echo "$snapshot_id" > "$snapshot_stamp"
+zstd -d -c "$snapshot_tar" | tar -xf - -C "$pgdb_root" pgdata
+if [ ! -f "${pgdata_dir}/PG_VERSION" ]; then
+  echo "No pgdata/ in $database_sandbox: expected a cod_*_snapshot.tar.zst" >&2
+  exit 1
 fi
-# Stale lock files (postmaster.pid in the data dir, the unix-socket lock) from an unclean stop of
-# the previous run on this node make postgres refuse to start ("lock file ... already exists");
-# nothing runs in this fresh instance yet.
-rm -f "${pgdata_dir}/postmaster.pid" "${pgrun_dir}"/.s.PGSQL.*
 
 # The snapshot's pg_hba.conf trusts loopback only, and the DB runs on this node.
 SUPABASE_LOCAL_HOST=127.0.0.1
@@ -120,8 +140,6 @@ export SUPABASE_LOCAL_HOST
 export SUPABASE_LOCAL_URI
 
 echo "Starting local database from ray_local_cluster.sh"
-apptainer instance stop mysql >/dev/null 2>&1 || true
-
 env -u APPTAINER_BIND \
     -u APPTAINER_BINDPATH \
     -u SINGULARITY_BIND \
@@ -129,9 +147,9 @@ env -u APPTAINER_BIND \
     apptainer instance start --no-mount proc \
       --bind "$pgdata_dir":/var/lib/postgresql/data \
       --bind "$pgrun_dir":/var/run/postgresql \
-      "$postgres_image" mysql
+      "$postgres_image" "$db_instance"
 
-apptainer exec instance://mysql postgres \
+apptainer exec instance://"$db_instance" postgres \
     -D /var/lib/postgresql/data \
     -c "listen_addresses=127.0.0.1" \
     -c "port=${SUPABASE_LOCAL_PORT}" &
@@ -149,6 +167,7 @@ apptainer exec --userns --nv \
     --bind $outdir:$tmpdir \
     $env /workspace/cell_observatory_platform/cluster/ray_start_cluster.sh \
     -i $head_node_ip -p $port -d $dashboard_port -c $head_cpus -g $gpus -t $tmpdir -q $object_store_memory &
+head_bg_pid=$!
 sleep 60
 
 check_headnode="apptainer exec --nv \
@@ -157,33 +176,11 @@ check_headnode="apptainer exec --nv \
     --bind $outdir:$tmpdir \
     --bind $training_scratch:/scratch \
     $env ray status --address $head_node_ip:$port"
-while ! $check_headnode; do
-    echo "Waiting for head node..."
-    sleep 3
-done
+wait_for_head 600 "$head_bg_pid" $check_headnode || exit 1
 
 rpids=$(pgrep -u $USER ray)
 echo "Ray head node PID:"
 echo $rpids
-
-############################## CLEANUP
-
-cleanup() {
-    ec=$?
-    echo "Running job cleanup (exit code: $ec)"
-    head_pid=$(cat "$outdir/cleanup_head.pid" 2>/dev/null || true)
-    if [[ -n "$head_pid" ]]; then
-        kill -TERM "$head_pid" 2>/dev/null || true
-        for _ in {1..120}; do
-            kill -0 "$head_pid" 2>/dev/null || break
-            sleep 1
-        done
-        kill -KILL "$head_pid" 2>/dev/null || true
-    fi
-    apptainer instance stop mysql >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
-trap 'exit 143' SIGTERM SIGINT
 
 ############################## CHECK STATUS
 
