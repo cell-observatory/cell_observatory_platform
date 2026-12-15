@@ -24,6 +24,11 @@ timm==1.0.25
 torchinfo==1.8.0
 torchmetrics==1.8.2
 torchtitan==0.2.0
+# --ignore-installed reinstalls torch over the base image's; unpinned, a fresh build takes the
+# newest (2.15 mixed with the base image's torchvision cannot create an NCCL process group)
+torch==2.12.1
+torchvision==0.27.1
+triton==3.7.1
 transformers==5.2.0
 trino==0.336.0
 ujson==5.11.0
