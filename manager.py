@@ -279,6 +279,8 @@ def launch_job(cfg: DictConfig, run_config_name: str = None):
         [print(f"\t{k}: {v}") for k, v in container_info["container_details"].items()]
 
         for k in ["outdir", "ray_script", "runner_script", "dotenv_path"]:
+            if cfg.paths[k] is None:  # e.g. dotenv_path: null in configs/tests.yaml
+                continue
             cfg.paths[k] = cfg.paths[k].replace(cfg.paths.repo_path, cfg.paths.workdir)
 
     # ensure correct config is being passed to the runner

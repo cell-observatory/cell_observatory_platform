@@ -719,6 +719,11 @@ jobs:
           max_attempts: 2
           command: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_utils.xml tests/utils
 
+      - name: pytest /tests/cluster
+        if: ${{ !cancelled() && env.TESTING }}
+        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_cluster.xml tests/cluster
+        timeout-minutes: 5
+
       - name: pytest /tests/ops
         if: ${{ !cancelled() && env.TESTING }}
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_ops.xml tests/ops
@@ -730,7 +735,7 @@ jobs:
         with:
           timeout_minutes: 60
           max_attempts: 2
-          command: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_data.xml tests/data
+          command: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_data.xml --run-localdb tests/data
 
       - name: pytest /tests/models
         if: ${{ !cancelled() && env.TESTING }}
@@ -739,7 +744,7 @@ jobs:
 
       - name: pytest /tests/training
         if: ${{ !cancelled() && env.TESTING }}
-        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_training.xml tests/training
+        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_training.xml --run-localdb tests/training
         timeout-minutes: 60
 
       - name: pytest /tests/inference
@@ -749,7 +754,7 @@ jobs:
 
       - name: pytest /tests/evaluation
         if: ${{ !cancelled() && env.TESTING }}
-        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_evaluation.xml tests/evaluation
+        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_evaluation.xml --run-localdb tests/evaluation
         timeout-minutes: 15
 
       # testmon caching is off (above), so there is no ~/.cache/TESTMON to list
