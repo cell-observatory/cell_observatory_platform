@@ -171,24 +171,35 @@ def test_natural_key_is_unique_on_cube_view(local_db):
     run silently trains on different data.
 
     Asserted server-side (count(*) vs count(DISTINCT ...)) rather than by pulling
-    5M rows into Arrow.
+    5M rows into Arrow. Per shape_id: the view holds every cube shape, and the
+    loader always filters one (cube_shapes row), so the key only has to be unique
+    within a shape.
     """
     view = TRAINING_VIEWS[SampleType.CUBE]
     cols = ", ".join(view.order_by)
-    row = local_db.execute_arrow(
-        f"SELECT count(*) AS n, count(DISTINCT ({cols})) AS d FROM {view.qualified_name}"
+    rows = local_db.execute_arrow(
+        f"SELECT shape_id, count(*) AS n, count(DISTINCT ({cols})) AS d "
+        f"FROM {view.qualified_name} GROUP BY shape_id"
     )
-    n, d = int(row["n"][0].as_py()), int(row["d"][0].as_py())
-    assert n == d, (
-        f"{view.qualified_name}: ORDER BY key {view.order_by} is not unique "
-        f"({n} rows, {d} distinct)"
-    )
+    assert rows.num_rows, f"{view.qualified_name} has no rows"
+    for shape_id, n, d in zip(
+        rows["shape_id"].to_pylist(), rows["n"].to_pylist(), rows["d"].to_pylist()
+    ):
+        assert n == d, (
+            f"{view.qualified_name} shape_id={shape_id}: ORDER BY key {view.order_by} "
+            f"is not unique ({n} rows, {d} distinct)"
+        )
 
 
-def test_storage_root_join_resolves_on_disk(local_db):
+def test_storage_root_join_resolves_on_disk(local_db, config):
     """root_path || '/' || tile_relative_path must be a real path -- and must NOT
     have tile_name joined on again (tile_relative_path already ends in the tile).
+
+    A site whose mount differs from the catalog's root_path sets
+    paths.server_path_override, and the loader then reads from that root
+    (MappedTable), so the test resolves the path the same way.
     """
+    override = config.paths.get("server_path_override")
     resolved = _resolved(local_db, SampleType.CUBE)
     table = local_db.execute_arrow(
         SqlQueryPlanner.build_sql(resolved, QuerySpec(max_rows=5))
@@ -201,6 +212,7 @@ def test_storage_root_join_resolves_on_disk(local_db):
         table["tile_name"].to_pylist(),
     ):
         assert rel.endswith(name), "tile_relative_path should already end in the tile"
+        root = override or root
         assert os.path.exists(os.path.join(root, rel)), f"missing: {root}/{rel}"
 
 

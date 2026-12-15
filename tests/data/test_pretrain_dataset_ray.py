@@ -15,7 +15,9 @@ def _test_dataloader_ray_dist(config):
     train_dataloader, val_dataloader, dataloader_config, _, _, _ = get_dataloader(config)
     expected_dims = len(list(config.datasets.input_shape)) + 1
 
+    n_batches = 0
     for idx, data_sample in enumerate(train_dataloader):
+        n_batches += 1
         data_tensor = data_sample["data_tensor"]
 
         assert isinstance(data_tensor, torch.Tensor), "data_tensor should be a Torch tensor"
@@ -28,6 +30,10 @@ def _test_dataloader_ray_dist(config):
 
         if idx >= 2:
             break
+
+    # An empty dataset (e.g. a config filter that matches no rows) yields no batches,
+    # and the shape checks above would then pass vacuously.
+    assert n_batches > 0, "the train dataloader yielded no batches"
 
     metrics = {"success": True}
     with tempfile.TemporaryDirectory() as tmpdir:
