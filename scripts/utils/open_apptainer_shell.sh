@@ -9,7 +9,7 @@ if [[ -f .env ]]; then
   source .env
 fi
 
-IMAGE="/groups/betzig/betziglab/hph/containers/cell_observatory_platform_feature-local_db_caches_torch_26_01.sif"
+IMAGE="/groups/betzig/betziglab/CellObservatoryData/apptainer_images/feature_inference-scaled_torch_26_01.sif"
 
 REPO_DIR="${REPO_DIR:?REPO_DIR must be set}"
 DATA_DIR="${DATA_DIR:?DATA_DIR must be set}"
