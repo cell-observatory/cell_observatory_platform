@@ -270,7 +270,7 @@ jobs:
 
   sif_path:
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: read
     outputs:
@@ -290,7 +290,7 @@ jobs:
   get-bootstrap-sif-and-paths:
     needs: sif_path
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: read
       packages: write
@@ -409,7 +409,7 @@ jobs:
   build_SIF_file_from_apptainerfile:
     needs: get-bootstrap-sif-and-paths
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: write
       packages: write
@@ -461,7 +461,7 @@ jobs:
     if: needs.build_SIF_file_from_apptainerfile.outputs.output1 == 'failure'
     # if the apptainer build from the definition file failed, then we will try to build from the docker image.
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: write
       packages: write
@@ -520,7 +520,7 @@ jobs:
       (needs.build_SIF_file_from_dockerimage.result == 'skipped' || needs.build_SIF_file_from_dockerimage.result == 'success') &&
       (needs.build_SIF_file_from_apptainerfile.result == 'skipped' || needs.build_SIF_file_from_apptainerfile.result == 'success')
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: write
       packages: write
@@ -757,7 +757,7 @@ jobs:
       packages: write
       checks: write
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     continue-on-error: true
     needs: [apptainer-test]
     steps:
