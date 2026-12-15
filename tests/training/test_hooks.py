@@ -514,11 +514,18 @@ def test_gpu_hooks_smoke(config):
     """On a real trainer, TorchMemoryStats records the four CUDA memory gauges
     per step and writes the per-epoch memory summary, and TorchProfiler closes
     after profile_times steps leaving trace files behind."""
+    import copy
+
     from cell_observatory_platform.tests.conftest import distributed_test
 
+    # the profiler is off in tests.yaml; add it to a copy so the session config stays without it
+    config = copy.deepcopy(config)
     with open_dict(config):
         config.experiment_name = "test_gpu_hooks_smoke"
         config.paths.resume_checkpointdir = None
+        config.hooks.hooks_list.append(
+            {"name": "torch_profiler", "output_dir": "${loggers.logdir}/profiler", "activities": ["CUDA", "CPU"]}
+        )
     m = distributed_test(cfg=config, test="cell_observatory_platform.tests.training.test_hooks._gpu_hooks_smoke_dist")
     assert m["mem_keys_ok"] is True
     assert m["epoch_log_bytes"] > 0

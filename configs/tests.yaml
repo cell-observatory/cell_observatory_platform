@@ -150,19 +150,8 @@ hooks:
       backend: DEEPSPEED
     - name: best_checkpointer
       checkpointdir: ${checkpoint.checkpoint_manager.save_checkpointdir}
-    - name: torch_profiler
-      output_dir: ${loggers.logdir}/profiler
-      schedule:
-        skip_first: 1
-        warmup: 1
-        active: 3
-        repeat: 2
-        wait: 1
-      activities:
-        - CUDA
-        - CPU
-      save_tensorboard: true
-      shutdown_after_profile: False
+    # No torch_profiler: it records memory, stacks and shapes, and a training run with it
+    # grew the train worker to 90 GB. test_gpu_hooks_smoke adds it to its own copy.
     - name: torch_memory_stats
       step_period: 5
       epoch_period: 1
