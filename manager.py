@@ -335,6 +335,10 @@ def launch_job(cfg: DictConfig, run_config_name: str = None):
         task = f"{cfg.clusters.python_env} {cfg.paths.runner_script} --config-name {Path(config_name).name} --config-dir={config_dir}"
     else:
         task = f"{cfg.clusters.python_env} {cfg.paths.runner_script} --config-name {config_name}"
+        # the runner composes the config again from its name: pass on the command line's overrides
+        overrides = list(HydraConfig.get().overrides.task)
+        if overrides:
+            task += " " + " ".join(overrides)
 
     if cfg.clusters.job_name is None:
         cfg.clusters.job_name = config_name
@@ -482,11 +486,19 @@ def launch_job(cfg: DictConfig, run_config_name: str = None):
             All resources will be requested and allocated at once.
             We assume idential configrations for all worker nodes
             """
+            # Janelia's *_parallel queues take whole nodes, with the app profile named for a
+            # node's slot count (parallel-48/64/96); the other queues run a job on one node
+            # and their esub rejects span.
+            parallel_queue = str(cfg.clusters.partition).endswith("_parallel")
+            assert (
+                parallel_queue or cfg.clusters.worker_nodes == 1
+            ), f"{cfg.clusters.worker_nodes} worker nodes need a *_parallel queue, not {cfg.clusters.partition}"
             sjob_worker_nodes = ["bsub"]
             sjob_worker_nodes.append(f"-q {cfg.clusters.partition}")
             sjob_worker_nodes.append(f"-n {cfg.clusters.cpus_per_worker * cfg.clusters.worker_nodes}")
-            sjob_worker_nodes.append(f'-R "span[ptile={cfg.clusters.cpus_per_worker}]"')
-            sjob_worker_nodes.append(f"-app parallel-96")
+            if parallel_queue:
+                sjob_worker_nodes.append(f'-R "span[ptile={cfg.clusters.cpus_per_worker}]"')
+                sjob_worker_nodes.append(f"-app parallel-{cfg.clusters.cpus_per_worker}")
             sjob_worker_nodes.append(f'-gpu "num={cfg.clusters.gpus_per_worker}:mode=exclusive_process"')
 
         if cfg.clusters.timelimit is not None:
