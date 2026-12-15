@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from omegaconf import OmegaConf
 
 import cell_observatory_platform.training.loops as loops_mod
 from cell_observatory_platform.training.hooks import HookBase
@@ -34,6 +35,8 @@ class _OrderHook(HookBase):
 def _make_inferencer(order, n_batches=1, finalize_exc=None, step_exc=None):
     inf = object.__new__(Inferencer)
     inf.model = object()
+    inf.cfg = OmegaConf.create({"quantization": "float32"})
+    inf.max_steps = None
     inf._hooks = [_OrderHook(order)]
     inf.event_recorder = SimpleNamespace(_iter=0)
     inf._iter = 0

@@ -496,8 +496,16 @@ def _gpu_hooks_smoke_dist(cfg):
         prof.after_step()
     trace_files = sum(p.is_file() for p in (Path(prof._output_dir) / "log").rglob("*"))
     barrier()
-    report(metrics={"mem_keys_ok": mem_keys_ok, "epoch_log_bytes": epoch_log_bytes,
-                    "profiler_closed": prof._closed, "trace_files": trace_files})
+    # Ray Train's Result.metrics holds the metrics of the latest checkpoint only, so
+    # metrics reported without one come back as None.
+    import tempfile
+    from ray.train import Checkpoint
+    from cell_observatory_platform.utils.context import is_main_process
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        report(metrics={"mem_keys_ok": mem_keys_ok, "epoch_log_bytes": epoch_log_bytes,
+                        "profiler_closed": prof._closed, "trace_files": trace_files},
+               checkpoint=Checkpoint.from_directory(tmpdir) if is_main_process() else None)
 
 
 @pytest.mark.localdb

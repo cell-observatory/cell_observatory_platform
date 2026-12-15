@@ -692,7 +692,7 @@ jobs:
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} nvidia-smi
 
       - name: pytest /tests/utils
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 2
@@ -700,12 +700,12 @@ jobs:
           command: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_utils.xml tests/utils
 
       - name: pytest /tests/ops
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_ops.xml tests/ops
         timeout-minutes: 15
 
       - name: pytest /tests/data
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 60
@@ -713,22 +713,22 @@ jobs:
           command: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_data.xml tests/data
 
       - name: pytest /tests/models
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_models.xml tests/models
         timeout-minutes: 30
 
       - name: pytest /tests/training
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_training.xml tests/training
         timeout-minutes: 60
 
       - name: pytest /tests/inference
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_inference.xml tests/inference
         timeout-minutes: 25
 
       - name: pytest /tests/evaluation
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_evaluation.xml tests/evaluation
         timeout-minutes: 15
 

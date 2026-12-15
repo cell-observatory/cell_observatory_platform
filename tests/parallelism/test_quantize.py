@@ -30,6 +30,7 @@ def _float8_converter(filter_fqns=()):
 def _mx_converter(filter_fqns=(), block_size=32):
     conv = object.__new__(MXConverter)  # bypass __init__ (needs SM100 GPU)
     conv.filter_fqns = list(filter_fqns)
+    conv.include_fqns = []
     conv.block_size = block_size
     return conv
 
