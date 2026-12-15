@@ -59,8 +59,8 @@ paths:
   # base output directory for logs, checkpoints, etc.
   outdir: ${paths.data_path}/pretrained_models/${wandb_project}/${experiment_name}
   # resume_checkpointdir: ${paths.data_path}/pretrained_models/${experiment_name}/checkpoints
-  # the synthetic location's catalog root is an ABC path; the same data on the Janelia share
-  server_path_override: /groups/betzig/betziglab/CellObservatoryData/forsynthetic/benchmark_tests/data/iteration_2/synthetic_data_iteration_2
+  # catalog root_path is /betzig/betziglab/...; the share is mounted under /groups
+  server_path_override: /groups/betzig/betziglab/CellObservatoryData/cod/prepared
   pretrained_checkpointdir: null
   dotenv_path: null
 
@@ -75,8 +75,8 @@ clusters:
 datasets:
   # mainly used by other configs but determined here for ease of access
   batch_size: ${clusters.batch_size_per_gpu} # batch size = (total_batch_size * total_gpus)
-  input_shape: [1, 128, 128, 128, 6] # a dry_lab.cube_shapes row (shape 1); 5 data channels + the mask channel the loader appends
-  train_shape: [1, 128, 128, 128, 6]
+  input_shape: [1, 128, 128, 128, 2] # shape 1; 2 data channels
+  train_shape: [1, 128, 128, 128, 2]
   patch_shape: [1, 16, 16, 16]
   mask_channel_idx: null
 
@@ -98,7 +98,9 @@ datasets:
 
   # roi_list -> roi_ids: prepared_id and roi_id are different
   # sequences, so the old values were dropped rather than translated.
-  roi_ids: null
+  # One small ROI of the Nov-05 snapshot (15,840 shape-1 cubes at janelia-COD-prepared),
+  # so the loader's full query takes well under a second instead of minutes.
+  roi_ids: [117]
   cdf_threshold: null
   cdf_target: null
 
@@ -107,9 +109,9 @@ datasets:
     protocol: cursor
     verbose: true
     sample_type: cube
-    data_channel_count: 5
+    data_channel_count: 2
     cdf_threshold_channel_localizations: null
-    storage_location: synthetic
+    storage_location: janelia-COD-prepared
 
 evaluation:
   val_begin: 0

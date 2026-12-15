@@ -106,14 +106,22 @@ def _resolved(local_db, sample_type: SampleType, *, with_targets: bool = False):
     )
 
 
-def _build_config(tmp_path: Path, sample_type: SampleType, location_name: str):
+def _roi_ids(config):
+    """The tests' ROI subset (tests.yaml datasets.roi_ids). The loader's SQL numbers rows
+    with row_number() before its LIMIT, so even a 5-row query over a whole shape of a
+    real snapshot sorts every row of it (minutes); one ROI takes well under a second."""
+    roi_ids = config.datasets.get("roi_ids")
+    return list(roi_ids) if roi_ids else None
+
+
+def _build_config(tmp_path: Path, sample_type: SampleType, location_name: str, roi_ids=None):
     return OmegaConf.create(
         {
             "dataset_layout_order": "ZYXC",
             "datasets": {
                 "input_shape": [128, 128, 128, 2],
                 "has_annotations": False,
-                "roi_ids": None,
+                "roi_ids": roi_ids,
                 "tile_list": None,
                 "timepoint_list": None,
                 "synthetic_only": False,
@@ -154,11 +162,11 @@ def test_view_exists_and_projects_the_contract(local_db, sample_type):
 
 
 @pytest.mark.parametrize("sample_type", [SampleType.CUBE, SampleType.TILE])
-def test_rows_are_loadable(local_db, sample_type):
+def test_rows_are_loadable(local_db, sample_type, config):
     """No NULL in anything the loader dereferences unconditionally."""
     resolved = _resolved(local_db, sample_type)
     table = local_db.execute_arrow(
-        SqlQueryPlanner.build_sql(resolved, QuerySpec(max_rows=512))
+        SqlQueryPlanner.build_sql(resolved, QuerySpec(max_rows=512, roi_ids=_roi_ids(config)))
     )
     if table.num_rows == 0:
         pytest.skip(f"{resolved.view.qualified_name} returned no rows for this shape")
@@ -202,7 +210,7 @@ def test_storage_root_join_resolves_on_disk(local_db, config):
     override = config.paths.get("server_path_override")
     resolved = _resolved(local_db, SampleType.CUBE)
     table = local_db.execute_arrow(
-        SqlQueryPlanner.build_sql(resolved, QuerySpec(max_rows=5))
+        SqlQueryPlanner.build_sql(resolved, QuerySpec(max_rows=5, roi_ids=_roi_ids(config)))
     )
     if table.num_rows == 0:
         pytest.skip("no cube rows for this shape/location")
@@ -211,13 +219,14 @@ def test_storage_root_join_resolves_on_disk(local_db, config):
         table["tile_relative_path"].to_pylist(),
         table["tile_name"].to_pylist(),
     ):
-        assert rel.endswith(name), "tile_relative_path should already end in the tile"
+        # the tile's store name, with or without its .zarr suffix (Nov-05 snapshots add it)
+        assert Path(rel).name in (name, f"{name}.zarr"), "tile_relative_path should already end in the tile"
         root = override or root
         assert os.path.exists(os.path.join(root, rel)), f"missing: {root}/{rel}"
 
 
-def test_channel_and_cdf_filters_are_accepted_and_narrow(local_db):
-    """The api.roi_channels semi-joins and the occupancy_cdf subscript have to be
+def test_channel_and_cdf_filters_are_accepted_and_narrow(local_db, config):
+    """The api.roi_channels semi-joins and the n_vx_cdf subscript have to be
     valid SQL against the real column types, and should narrow rather than error.
 
     Worth running live because the semi-join joins two api views on roi_id and
@@ -225,15 +234,19 @@ def test_channel_and_cdf_filters_are_accepted_and_narrow(local_db):
     checkable from the generated string alone.
     """
     resolved = _resolved(local_db, SampleType.CUBE)
+    roi_ids = _roi_ids(config)
+    base_where = FilterBuilder.build_where_sql(resolved, QuerySpec(roi_ids=roi_ids))
     baseline = local_db.execute_arrow(
-        f"SELECT count(*) AS n FROM {resolved.view.qualified_name}"
+        f"SELECT count(*) AS n FROM {resolved.view.qualified_name} s WHERE {base_where}"
     )["n"][0].as_py()
+    assert baseline > 0, f"no rows for roi_ids={roi_ids}; every narrowing check would pass on nothing"
 
     for query in (
-        QuerySpec(required_channel_localizations=["membrane"]),
-        QuerySpec(required_fluorophores=["mstaygold"]),
-        QuerySpec(required_annotation_types=["instance"]),
+        QuerySpec(roi_ids=roi_ids, required_channel_localizations=["membrane"]),
+        QuerySpec(roi_ids=roi_ids, required_fluorophores=["mstaygold"]),
+        QuerySpec(roi_ids=roi_ids, required_annotation_types=["instance"]),
         QuerySpec(
+            roi_ids=roi_ids,
             cdf_threshold=1,
             cdf_threshold_channel_localizations=["membrane"],
         ),
@@ -253,9 +266,9 @@ def test_object_type_catalog_resolves_names(local_db):
     assert all(isinstance(k, int) and isinstance(v, str) for k, v in names.items())
 
 
-def test_resolver_and_materialization_round_trip(local_db, tmp_path):
+def test_resolver_and_materialization_round_trip(local_db, tmp_path, config):
     name, loc_id = _populated_location(local_db, TRAINING_VIEWS[SampleType.CUBE])
-    cfg = _build_config(tmp_path, SampleType.CUBE, name)
+    cfg = _build_config(tmp_path, SampleType.CUBE, name, roi_ids=_roi_ids(config))
 
     resolved = TableResolver.resolve_from_config(cfg, db_client=local_db)
     assert resolved.view.qualified_name == "api.cube_training"
