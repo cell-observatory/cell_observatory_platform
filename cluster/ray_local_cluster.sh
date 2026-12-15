@@ -16,8 +16,11 @@ tmpdir=/tmp/symlink_$(uuidgen | cut -d "-" -f5)
 echo "Create symlink: $outdir -> $tmpdir"
 
 training_scratch="${SCRATCH_ROOT}/training"
-sandbox_dir="${SCRATCH_ROOT}/pgdb/sandbox"
-mkdir -p "$training_scratch" "${sandbox_dir}"
+pgdb_root="${SCRATCH_ROOT}/pgdb"
+pgdata_dir="${pgdb_root}/pgdata"
+pgrun_dir="${pgdb_root}/run"
+snapshot_tar="${pgdb_root}/snapshot.tar.zst"
+mkdir -p "$training_scratch" "$pgrun_dir"
 
 ############################## SETUP PORTS
 # for debugging
@@ -88,54 +91,49 @@ wait_for_local_db_from_training_image() {
 ############################## START HEAD NODE
 
 echo "Copying local database to head $head_node"
-rsync -avz --stats "$database_sandbox" "${SCRATCH_ROOT}/pgdb/sandbox.tar.zst"
-# Extract once per tarball: the stamp records which tarball (path + mtime + size) populated
-# $sandbox_dir, so back-to-back local runs on the same node skip the multi-minute extract.
-sandbox_stamp="${sandbox_dir}/.extracted_from"
-sandbox_id="$(stat -c '%n %Y %s' "${SCRATCH_ROOT}/pgdb/sandbox.tar.zst")"
-if [ -d "${sandbox_dir}/var/lib/postgresql/data" ] && [ -f "$sandbox_stamp" ] && [ "$(cat "$sandbox_stamp")" = "$sandbox_id" ]; then
-  echo "Reusing extracted sandbox at ${sandbox_dir} (stamp matches)"
+rsync -avz --stats "$database_sandbox" "$snapshot_tar"
+# Extract once per snapshot: the stamp records which tarball (path + mtime + size) populated
+# $pgdata_dir, so back-to-back local runs on the same node skip the extract.
+snapshot_stamp="${pgdb_root}/.extracted_from"
+snapshot_id="$(stat -c '%n %Y %s' "$snapshot_tar")"
+if [ -f "${pgdata_dir}/PG_VERSION" ] && [ -f "$snapshot_stamp" ] && [ "$(cat "$snapshot_stamp")" = "$snapshot_id" ]; then
+  echo "Reusing extracted snapshot at ${pgdata_dir} (stamp matches)"
 else
-  rm -rf "$sandbox_dir"
-  zstd -d -c "${SCRATCH_ROOT}/pgdb/sandbox.tar.zst" | tar -xf - -C "${SCRATCH_ROOT}/pgdb"
-  echo "$sandbox_id" > "$sandbox_stamp"
+  rm -rf "$pgdata_dir" "$snapshot_stamp"
+  zstd -d -c "$snapshot_tar" | tar -xf - -C "$pgdb_root" pgdata
+  if [ ! -f "${pgdata_dir}/PG_VERSION" ]; then
+    echo "No pgdata/ in $database_sandbox: expected a cod_*_snapshot.tar.zst" >&2
+    exit 1
+  fi
+  echo "$snapshot_id" > "$snapshot_stamp"
 fi
-# Stale lock files (postmaster.pid in the data dir, the unix-socket lock under /var/run) from an
-# unclean stop -- of the machine that built the tarball, or of the previous run on this node -- make
-# postgres refuse to start ("lock file ... already exists"); nothing runs in this fresh instance yet.
-# NB: inside the image var/run is an absolute symlink to /run, which on the host resolves to the
-# node's own /run -- address the sandbox's run/ directly.
-rm -f "${sandbox_dir}/var/lib/postgresql/data/postmaster.pid" "${sandbox_dir}"/run/postgresql/.s.PGSQL.*
+# Stale lock files (postmaster.pid in the data dir, the unix-socket lock) from an unclean stop of
+# the previous run on this node make postgres refuse to start ("lock file ... already exists");
+# nothing runs in this fresh instance yet.
+rm -f "${pgdata_dir}/postmaster.pid" "${pgrun_dir}"/.s.PGSQL.*
 
-SUPABASE_LOCAL_HOST="$head_node_ip"
+# The snapshot's pg_hba.conf trusts loopback only, and the DB runs on this node.
+SUPABASE_LOCAL_HOST=127.0.0.1
 SUPABASE_LOCAL_URI="postgresql://postgres:postgres@${SUPABASE_LOCAL_HOST}:${SUPABASE_LOCAL_PORT}/postgres"
 export SUPABASE_LOCAL_HOST
 export SUPABASE_LOCAL_URI
 
 echo "Starting local database from ray_local_cluster.sh"
 apptainer instance stop mysql >/dev/null 2>&1 || true
-# FIXME: all these are not needed
-bind_dests=(
-  "/global"
-  "/clusterfs"
-  "/scratch"
-  "/dev/shm"
-)
-
-for dest in "${bind_dests[@]}"; do
-  mkdir -p "${sandbox_dir}${dest}"
-done
 
 env -u APPTAINER_BIND \
     -u APPTAINER_BINDPATH \
     -u SINGULARITY_BIND \
     -u SINGULARITY_BINDPATH \
-    apptainer instance start --no-mount proc --writable --env POSTGRES_PASSWORD=postgres "$sandbox_dir" mysql
+    apptainer instance start --no-mount proc \
+      --bind "$pgdata_dir":/var/lib/postgresql/data \
+      --bind "$pgrun_dir":/var/run/postgresql \
+      "$postgres_image" mysql
 
 apptainer exec instance://mysql postgres \
-    -c "listen_addresses=0.0.0.0" \
-    -c "port=${SUPABASE_LOCAL_PORT}" \
-    -c 'config_file=/etc/postgresql/postgresql.conf' &
+    -D /var/lib/postgresql/data \
+    -c "listen_addresses=127.0.0.1" \
+    -c "port=${SUPABASE_LOCAL_PORT}" &
 db_pid=$!
 wait_for_local_db_from_training_image "$SUPABASE_LOCAL_HOST" "$SUPABASE_LOCAL_PORT" "$SUPABASE_LOCAL_URI"
 echo "Training image can reach local database at ${SUPABASE_LOCAL_HOST}:${SUPABASE_LOCAL_PORT}"

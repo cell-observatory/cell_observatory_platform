@@ -34,13 +34,16 @@ echo "Using NODE_LOCAL_STORE_ROOT: $NODE_LOCAL_STORE_ROOT"
 # ray head/worker bring-up via clean_scratch_directory()) from the postgres
 # sandbox (which must persist for the lifetime of the job):
 #   training_scratch -> bound to /scratch in ray containers; safe to nuke
-#   sandbox_dir      -> postgres rootfs (apptainer instance "mysql"); NOT
+#   pgdata_dir       -> the snapshot's postgres data dir, served by the
+#                       postgres_image SIF (apptainer instance "mysql"); NOT
 #                       bound to /scratch, so cleanup.py can't reach it
 # Without this split, cleanup.py rmtree's the running PGDATA and postgres
 # self-shuts-down ~60s later when its postmaster.pid heartbeat fails.
 training_scratch="${SCRATCH_ROOT}/training"
-sandbox_dir="${SCRATCH_ROOT}/pgdb/sandbox"
-sandbox_tar="${SCRATCH_ROOT}/pgdb/sandbox.tar.zst"
+pgdb_root="${SCRATCH_ROOT}/pgdb"
+pgdata_dir="${pgdb_root}/pgdata"
+pgrun_dir="${pgdb_root}/run"
+snapshot_tar="${pgdb_root}/snapshot.tar.zst"
 
 # Local Postgres (apptainer instance "mysql") TCP port. Required by the
 # LocalArrowDatabase clients launched inside ray train workers; if it's not
@@ -103,8 +106,8 @@ export RAY_PROMETHEUS_HOST=${head_node_ip}:9090
 # slurm refuses with "step creation temporarily disabled".
 
 # stage_local_db_on_node <host>
-#   Sync sandbox.tar.zst to <host>'s scratch root and unpack it under
-#   $SCRATCH_ROOT/pgdb/, producing $sandbox_dir as the postgres rootfs.
+#   Sync the DB snapshot (cod_*_snapshot.tar.zst) to <host>'s scratch root
+#   and unpack its pgdata/ to $pgdata_dir.
 #   Also pre-creates $training_scratch and $NODE_LOCAL_STORE_ROOT so
 #   subsequent --bind mounts (which require the host source to already
 #   exist) don't fail. Synchronous: returns when extraction is done.
@@ -113,13 +116,15 @@ stage_local_db_on_node() {
 
     echo "Copying local database to $host"
     srun --overlap -n1 -N1 -w "$host" bash -lc "
-        mkdir -p $SCRATCH_ROOT/pgdb $training_scratch $NODE_LOCAL_STORE_ROOT
-        rsync -avz --stats $database_sandbox $sandbox_tar
+        mkdir -p $pgdb_root $pgrun_dir $training_scratch $NODE_LOCAL_STORE_ROOT
+        rsync -avz --stats $database_sandbox $snapshot_tar
     "
 
     echo "Unpacking local database on $host"
     srun --overlap -n1 -N1 -w "$host" bash -lc "
-        zstd -dc $sandbox_tar | tar -xf - -C $SCRATCH_ROOT/pgdb
+        rm -rf $pgdata_dir
+        zstd -dc $snapshot_tar | tar -xf - -C $pgdb_root pgdata
+        test -f $pgdata_dir/PG_VERSION || { echo 'No pgdata/ in $database_sandbox: expected a cod_*_snapshot.tar.zst' >&2; exit 1; }
     "
 }
 
@@ -129,13 +134,9 @@ stage_local_db_on_node() {
 #   the instance + postgres alive for the whole job). Backgrounded;
 #   <out_pid_var> receives the srun bg pid.
 #
-#   Postgres needs --writable because its data dir lives inside the sandbox.
-#   The pre-mkdir of /global, /clusterfs, /scratch, /dev/shm + the env -u of
-#   APPTAINER_BIND/APPTAINER_BINDPATH/SINGULARITY_BIND/SINGULARITY_BINDPATH
-#   mirror the well-tested mitigation already used in
-#   cluster/ray_local_cluster.sh and scripts/db/local_start_sandbox.sh —
-#   without them apptainer FATALs trying to bind host paths whose
-#   destinations the sandbox image is missing.
+#   The SIF stays read-only: only the bound pgdata and socket dirs are
+#   written. The env -u of APPTAINER_BIND/APPTAINER_BINDPATH/SINGULARITY_BIND/
+#   SINGULARITY_BINDPATH keeps site-wide binds out of the postgres instance.
 start_local_db_on_node() {
     local host=$1
     local -n out_pid=$2
@@ -143,26 +144,24 @@ start_local_db_on_node() {
     echo "Starting local database on $host"
     srun --overlap -n1 -N1 -w "$host" bash -lc "
         apptainer instance stop mysql >/dev/null 2>&1 || true
-        mkdir -p $sandbox_dir/global \
-                 $sandbox_dir/clusterfs \
-                 $sandbox_dir/scratch \
-                 $sandbox_dir/dev/shm
+        rm -f $pgdata_dir/postmaster.pid $pgrun_dir/.s.PGSQL.*
         env -u APPTAINER_BIND -u APPTAINER_BINDPATH \
             -u SINGULARITY_BIND -u SINGULARITY_BINDPATH \
-            apptainer instance start --no-mount proc --writable \
-                --env POSTGRES_PASSWORD=postgres \
-                $sandbox_dir mysql
+            apptainer instance start --no-mount proc \
+                --bind $pgdata_dir:/var/lib/postgresql/data \
+                --bind $pgrun_dir:/var/run/postgresql \
+                $postgres_image mysql
         apptainer exec instance://mysql postgres \
-            -c 'listen_addresses=0.0.0.0' \
-            -c 'port=$SUPABASE_LOCAL_PORT' \
-            -c 'config_file=/etc/postgresql/postgresql.conf'
+            -D /var/lib/postgresql/data \
+            -c 'listen_addresses=127.0.0.1' \
+            -c 'port=$SUPABASE_LOCAL_PORT'
     " &
     out_pid=$!
 }
 
 # wait_for_local_db_on_node <host> <host_ip>
 #   Block until pg_isready (run inside the mysql apptainer instance on
-#   <host>) reports the DB is accepting TCP connections at <host_ip>, or
+#   <host>) reports the DB is accepting TCP connections on 127.0.0.1, or
 #   fail after ~120s. Single srun --overlap so we don't hammer slurm's
 #   step-creation rate limiter.
 wait_for_local_db_on_node() {
@@ -172,7 +171,7 @@ wait_for_local_db_on_node() {
     echo "Waiting for local database on $host to be ready"
     srun --overlap -n1 -N1 -w "$host" bash -lc "
         for ((attempt=1; attempt<=60; attempt++)); do
-            if apptainer exec instance://mysql pg_isready -h $host_ip -p $SUPABASE_LOCAL_PORT -d postgres >/dev/null 2>&1; then
+            if apptainer exec instance://mysql pg_isready -h 127.0.0.1 -p $SUPABASE_LOCAL_PORT -U postgres -d postgres >/dev/null 2>&1; then
                 echo \"Local DB on $host ready (attempt \$attempt)\"
                 exit 0
             fi
@@ -337,24 +336,9 @@ run_user_task() {
 stage_local_db_on_node "$head_node"
 start_local_db_on_node "$head_node" db_head_bg_pid
 
-# Deliberately do NOT export SUPABASE_LOCAL_HOST.
-#
-# data/databases/local_database.py constructs its connection URI from
-# utils.context.node_ip(), which:
-#   1. honours $SUPABASE_LOCAL_HOST as a hard override (any value),
-#   2. otherwise asks ray for the calling actor's NodeManagerAddress,
-#   3. otherwise falls back to a socket lookup on the local hostname.
-#
-# We start a postgres apptainer instance on every node (head + workers), so
-# the correct behaviour is to let each ray actor resolve its OWN node's IP
-# via path (2) and query the postgres running on its own node. Exporting
-# SUPABASE_LOCAL_HOST=$head_node_ip would force every actor on every worker
-# to query the head, defeating the per-worker DBs and turning the head into
-# a connection bottleneck.
-#
-# Note: SUPABASE_LOCAL_URI is unread by production code (only consumed by
-# scripts/db/local_start_sandbox.sh and CI), so we don't bother exporting
-# it either.
+# Every node runs its own postgres on 127.0.0.1 (the snapshot's pg_hba.conf
+# trusts loopback only), so every actor connects to the copy on its own node.
+export SUPABASE_LOCAL_HOST=127.0.0.1
 
 start_ray_head_on_node "$head_node" head_bg_pid
 

@@ -1,7 +1,12 @@
 # Create a Postgres sandbox database from a backup file
 
-This is the manual restore path for creating a `sandbox.tar.zst` that can be
-copied to the cluster filesystem and loaded by the training launch scripts.
+This is the manual restore path for creating a `sandbox.tar.zst`.
+
+> **Training no longer loads `sandbox.tar.zst`.** The launchers, `scripts/db/local_start_sandbox.sh`
+> and CI load the database team's snapshots (`cod_*_snapshot.tar.zst` under
+> `CellObservatoryData/cod/db_snapshots`), which hold only `pgdata/`, and serve them with a
+> Postgres 17 SIF built from `scripts/db/postgres.def`. Set `DATABASE_SNAPSHOT` and
+> `POSTGRES_IMAGE` to override the defaults in `configs/paths/*.yaml`.
 
 ---
 
@@ -276,11 +281,7 @@ cp "$WORK/${STAMP}_sandbox.tar.zst" "$DB_DIR/${STAMP}_sandbox.tar.zst"
 ls -lh "$DB_DIR/${STAMP}_sandbox.tar.zst"
 ```
 
-Then update `DATABASE_SANDBOX` in `.env` to point to the new tarball:
-
-```
-DATABASE_SANDBOX=${DATABASE_DIR}/2026_04_16_sandbox.tar.zst
-```
+The training launchers no longer accept this tarball (see the note at the top).
 
 ### 10. Clean up
 

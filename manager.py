@@ -354,6 +354,7 @@ def launch_job(cfg: DictConfig, run_config_name: str = None):
         f"-c {q(cfg.clusters.cpus_per_worker)} "
         f"-e {image} "
         f"-f {q(str(cfg.paths.database_sandbox))} "
+        f"-r {q(str(cfg.paths.postgres_image))} "
         f"-g {q(cfg.clusters.gpus_per_worker)} "
         f"-m {q(cfg.clusters.mem_per_worker)} "
         f"-n {q(cfg.clusters.worker_nodes)} "

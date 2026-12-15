@@ -1,0 +1,31 @@
+# Postgres 17 runtime for the training-handoff DB snapshots (cod_*_snapshot.tar.zst,
+# handoff_schema_version 2). A snapshot holds only pgdata/; this image supplies the server.
+# Ubuntu 24.04 because its glibc (2.39) is the one the snapshots were created with: a
+# different glibc changes text collation, which can corrupt the order of text indexes.
+#
+#   apptainer build postgres17.sif scripts/db/postgres.def
+#
+# The launchers bind a snapshot's pgdata/ to /var/lib/postgresql/data and run
+#   postgres -D /var/lib/postgresql/data -c listen_addresses=127.0.0.1 -c port=<port>
+Bootstrap: docker
+From: ubuntu:24.04
+
+%post
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends ca-certificates curl gnupg locales
+sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen && locale-gen
+curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/trusted.gpg.d/postgresql.gpg
+echo "deb http://apt.postgresql.org/pub/repos/apt noble-pgdg main" > /etc/apt/sources.list.d/pgdg.list
+apt-get update
+apt-get install -y --no-install-recommends postgresql-common
+# the snapshot brings its own data directory: don't create a default cluster in the image
+sed -i 's/^#* *create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf
+apt-get install -y --no-install-recommends postgresql-17
+apt-get purge -y curl gnupg && apt-get autoremove -y
+rm -rf /var/lib/apt/lists/*
+
+%environment
+export PATH=/usr/lib/postgresql/17/bin:$PATH
+export LANG=en_US.UTF-8

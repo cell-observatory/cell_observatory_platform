@@ -550,6 +550,8 @@ jobs:
       REPO_DIR: ${{ github.workspace }}
       DATA_DIR: ${{ github.workspace }}
       STORAGE_SERVER_DIR: /groups/betzig/betziglab/CellObservatoryData
+      DATABASE_SNAPSHOT: /groups/betzig/betziglab/CellObservatoryData/cod/db_snapshots/cod_20261105_0529453b9cf1_janelia_snapshot.tar.zst
+      POSTGRES_IMAGE: /groups/betzig/betziglab/CellObservatoryData/apptainer_images/postgres17_noble.sif
       REQUIRED_SHM_GB: 64
       RAY_OBJECT_STORE_ALLOW_SLOW_STORAGE: 1
     steps:
@@ -595,41 +597,21 @@ jobs:
           u = urlparse(uri)
           if not u.hostname or not u.port:
               raise SystemExit(f"Could not parse host/port from URI: {uri!r}")
-          print(f"SUPABASE_LOCAL_HOST={u.hostname}")
+          # the snapshot's pg_hba.conf trusts loopback only, and postgres listens on 127.0.0.1
+          print("SUPABASE_LOCAL_HOST=127.0.0.1")
           print(f"SUPABASE_LOCAL_PORT={u.port}")
           EOF
           echo "Parsed SUPABASE_LOCAL_HOST=$(grep ^SUPABASE_LOCAL_HOST= "$GITHUB_ENV" | tail -1 | cut -d= -f2)"
           echo "Parsed SUPABASE_LOCAL_PORT=$(grep ^SUPABASE_LOCAL_PORT= "$GITHUB_ENV" | tail -1 | cut -d= -f2)"
 
-      - name: Copy postgres database ~/db_files/sandbox to repo
+      # Copies $DATABASE_SNAPSHOT under $SCRATCH_ROOT/pgdb, unpacks its pgdata/, and serves it
+      # with $POSTGRES_IMAGE on 127.0.0.1:$SUPABASE_LOCAL_PORT (instance sandbox_pg); fails if not ready.
+      - name: Start postgres from the DB snapshot
+        run: bash scripts/db/local_start_sandbox.sh
+
+      - name: Inspect the training views
         run: |
-          rsync -av --delete ~/db_files/sandbox/ /tmp/sandbox/
-
-      - name: Start postgres database in apptainer in background
-        run: |
-          if apptainer instance list | grep -q "my_postgres_instance"; then
-            apptainer instance stop my_postgres_instance || true
-          fi
-
-          apptainer instance run --writable --env POSTGRES_PASSWORD=postgres /tmp/sandbox/ my_postgres_instance -c 'config_file=/etc/postgresql/postgresql.conf'
-
-          for i in {1..10}; do
-            if psql ${{ env.SUPABASE_LOCAL_URI }} --command="SELECT COUNT(*) FROM PREPARED;" && break; then
-              break
-            else
-              echo "Waiting for postgres to be ready..."
-              sleep 2
-            fi
-          done
-
-      - name: Inspect sandbox tables
-        run: |
-          echo "=== prepared_cube_* ==="
-          psql "${SUPABASE_LOCAL_URI}" -c "\dt public.prepared_cube_*" || true
-          echo "=== prepared_tile_* ==="
-          psql "${SUPABASE_LOCAL_URI}" -c "\dt public.prepared_tile_*" || true
-          echo "=== all public tables ==="
-          psql "${SUPABASE_LOCAL_URI}" -c "\dt public.*" || true
+          apptainer exec instance://sandbox_pg psql -h 127.0.0.1 -p "$SUPABASE_LOCAL_PORT" -U postgres -c "\dv api.*" || true
 
       - name: List files in the repository
         run: |
@@ -759,8 +741,7 @@ jobs:
 
       - name: Stop postgres database in apptainer
         if: always() # Ensure this runs even if previous steps fail
-        run: |
-          apptainer instance stop my_postgres_instance
+        run: bash scripts/db/local_stop_sandbox.sh
 
   list_cache_folder:
     if: always() # always list the cache folder, even if the build failed.

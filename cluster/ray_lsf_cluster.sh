@@ -38,11 +38,14 @@ echo "Using NODE_LOCAL_STORE_ROOT: $NODE_LOCAL_STORE_ROOT"
 # Segregate ephemeral /scratch (wiped by cleanup.py) from the postgres sandbox
 # (which must persist for the lifetime of the job):
 #   training_scratch -> bound to /scratch in ray containers; safe to nuke
-#   sandbox_dir      -> postgres rootfs (apptainer instance "mysql"); NOT
+#   pgdata_dir       -> the snapshot's postgres data dir, served by the
+#                       postgres_image SIF (apptainer instance "mysql"); NOT
 #                       bound to /scratch, so cleanup.py can't reach it
 training_scratch="${SCRATCH_ROOT}/training"
-sandbox_dir="${SCRATCH_ROOT}/pgdb/sandbox"
-sandbox_tar="${SCRATCH_ROOT}/pgdb/sandbox.tar.zst"
+pgdb_root="${SCRATCH_ROOT}/pgdb"
+pgdata_dir="${pgdb_root}/pgdata"
+pgrun_dir="${pgdb_root}/run"
+snapshot_tar="${pgdb_root}/snapshot.tar.zst"
 
 : "${SUPABASE_LOCAL_PORT:?SUPABASE_LOCAL_PORT must be set in the environment (see .env)}"
 
@@ -97,22 +100,23 @@ export RAY_PROMETHEUS_HOST="${head_node_ip}:9090"
 # cluster-specific workaround only needs to be applied once.
 
 # stage_local_db_on_node <host>
-#   Sync sandbox.tar.zst to <host>'s scratch root and unpack it under
-#   $SCRATCH_ROOT/pgdb/, producing $sandbox_dir as the postgres rootfs.
-#   Also pre-creates $training_scratch and $NODE_LOCAL_STORE_ROOT so
-#   subsequent --bind mounts don't fail. Synchronous.
+#   Sync the DB snapshot (cod_*_snapshot.tar.zst) to <host>'s scratch root and
+#   unpack its pgdata/ to $pgdata_dir. Also pre-creates $training_scratch and
+#   $NODE_LOCAL_STORE_ROOT so subsequent --bind mounts don't fail. Synchronous.
 stage_local_db_on_node() {
     local host=$1
 
     echo "Copying local database to $host"
     blaunch -z "$host" "
-        mkdir -p $SCRATCH_ROOT/pgdb $training_scratch $NODE_LOCAL_STORE_ROOT
-        rsync -avz --stats $database_sandbox $sandbox_tar
+        mkdir -p $pgdb_root $pgrun_dir $training_scratch $NODE_LOCAL_STORE_ROOT
+        rsync -avz --stats $database_sandbox $snapshot_tar
     "
 
     echo "Unpacking local database on $host"
     blaunch -z "$host" "
-        zstd -dc $sandbox_tar | tar -xf - -C $SCRATCH_ROOT/pgdb
+        rm -rf $pgdata_dir
+        zstd -dc $snapshot_tar | tar -xf - -C $pgdb_root pgdata
+        test -f $pgdata_dir/PG_VERSION || { echo 'No pgdata/ in $database_sandbox: expected a cod_*_snapshot.tar.zst' >&2; exit 1; }
     "
 }
 
@@ -128,27 +132,23 @@ start_local_db_on_node() {
     blaunch -z "$host" "
         apptainer instance stop mysql >/dev/null 2>&1 || true
         # Defensive scrub: if a previous job died before pg_ctl stop could
-        # run, postmaster.pid will be left in the sandbox and the next
+        # run, postmaster.pid will be left in pgdata and the next
         # postgres start will FATAL. Only safe to delete iff no postgres
         # process is still alive on this node holding our port. Postgres
         # is launched with '-c port=<N>', so match on that exact token.
         if ! pgrep -f \"postgres .* port=$SUPABASE_LOCAL_PORT\" >/dev/null 2>&1; then
-            rm -f $sandbox_dir/var/lib/postgresql/data/postmaster.pid
+            rm -f $pgdata_dir/postmaster.pid $pgrun_dir/.s.PGSQL.*
         fi
-        mkdir -p $sandbox_dir/global \
-                 $sandbox_dir/clusterfs \
-                 $sandbox_dir/scratch \
-                 $sandbox_dir/dev/shm \
-                 $sandbox_dir/groups
         env -u APPTAINER_BIND -u APPTAINER_BINDPATH \
             -u SINGULARITY_BIND -u SINGULARITY_BINDPATH \
-            apptainer instance start --no-mount proc --writable \
-                --env POSTGRES_PASSWORD=postgres \
-                $sandbox_dir mysql
+            apptainer instance start --no-mount proc \
+                --bind $pgdata_dir:/var/lib/postgresql/data \
+                --bind $pgrun_dir:/var/run/postgresql \
+                $postgres_image mysql
         apptainer exec instance://mysql postgres \
-            -c 'listen_addresses=0.0.0.0' \
-            -c 'port=$SUPABASE_LOCAL_PORT' \
-            -c 'config_file=/etc/postgresql/postgresql.conf'
+            -D /var/lib/postgresql/data \
+            -c 'listen_addresses=127.0.0.1' \
+            -c 'port=$SUPABASE_LOCAL_PORT'
     " &
     out_pid=$!
 }
@@ -158,7 +158,7 @@ start_local_db_on_node() {
 #   stop the apptainer instance itself. Without the pg_ctl step, `apptainer
 #   instance stop` only signals the instance's main process (the sandbox
 #   runscript); the exec'd postgres is reaped by namespace teardown, leaving
-#   postmaster.pid orphaned in the sandbox and blocking the next startup.
+#   postmaster.pid orphaned in pgdata and blocking the next startup.
 stop_local_db_on_node() {
     local host=$1
     local -n out_pids=$2
@@ -181,7 +181,7 @@ wait_for_local_db_on_node() {
     echo "Waiting for local database on $host to be ready"
     blaunch -z "$host" "
         for ((attempt=1; attempt<=60; attempt++)); do
-            if apptainer exec instance://mysql pg_isready -h $host_ip -p $SUPABASE_LOCAL_PORT -d postgres >/dev/null 2>&1; then
+            if apptainer exec instance://mysql pg_isready -h 127.0.0.1 -p $SUPABASE_LOCAL_PORT -U postgres -d postgres >/dev/null 2>&1; then
                 echo \"Local DB on $host ready (attempt \$attempt)\"
                 exit 0
             fi
@@ -351,11 +351,9 @@ do_cleanup() {
 stage_local_db_on_node "$head_node"
 start_local_db_on_node "$head_node" db_head_bg_pid
 
-# Deliberately do NOT export SUPABASE_LOCAL_HOST.
-# data/databases/local_database.py constructs its connection URI from
-# utils.context.node_ip(), which asks ray for the calling actor's
-# NodeManagerAddress. We start postgres on every node, so each actor
-# should resolve its OWN node's IP rather than all pointing at head.
+# Every node runs its own postgres on 127.0.0.1 (the snapshot's pg_hba.conf
+# trusts loopback only), so every actor connects to the copy on its own node.
+export SUPABASE_LOCAL_HOST=127.0.0.1
 
 start_ray_head_on_node "$head_node" head_bg_pid
 

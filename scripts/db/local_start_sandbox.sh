@@ -15,76 +15,49 @@ if [[ -f .env ]]; then
   source .env
 fi
 
-: "${DATABASE_SANDBOX:?DATABASE_SANDBOX must be set}"
+# DATABASE_SNAPSHOT: a cod_*_snapshot.tar.zst (pgdata/ inside);
+# POSTGRES_IMAGE: a SIF built from scripts/db/postgres.def.
+shared=/groups/betzig/betziglab/CellObservatoryData
+DATABASE_SNAPSHOT="${DATABASE_SNAPSHOT:-${shared}/cod/db_snapshots/cod_20261105_0529453b9cf1_janelia_snapshot.tar.zst}"
+POSTGRES_IMAGE="${POSTGRES_IMAGE:-${shared}/apptainer_images/postgres17_noble.sif}"
 : "${SUPABASE_LOCAL_PORT:?SUPABASE_LOCAL_PORT must be set}"
-: "${REPO_DIR:?REPO_DIR must be set}"
-: "${DATA_DIR:?DATA_DIR must be set}"
-: "${STORAGE_SERVER_DIR:?STORAGE_SERVER_DIR must be set}"
-: "${DATABASE_DIR:?DATABASE_DIR must be set}"
 : "${NODE_LOCAL_STORE_ROOT:?NODE_LOCAL_STORE_ROOT must be set}"
 
 scratch_root="${SCRATCH_ROOT:-$(dirname "$NODE_LOCAL_STORE_ROOT")}"
-sandbox_tar="${scratch_root}/sandbox.tar.zst"
-sandbox_dir="${SANDBOX_DIR:-${scratch_root}/sandbox}"
+pgdb_root="${scratch_root}/pgdb"
+pgdata_dir="${pgdb_root}/pgdata"
+pgrun_dir="${pgdb_root}/run"
+snapshot_tar="${pgdb_root}/snapshot.tar.zst"
 instance_name="${SANDBOX_INSTANCE_NAME:-sandbox_pg}"
 wait_seconds="${SANDBOX_WAIT_SECONDS:-60}"
 
-resolve_node_ip() {
-  local raw_ip
-  raw_ip=$(hostname --ip-address 2>/dev/null || true)
-  raw_ip=${raw_ip%% *}
-  if [[ -z "$raw_ip" ]]; then
-    echo "Failed to resolve node IP for local sandbox"
-    exit 1
-  fi
-  echo "$raw_ip"
-}
-
-SUPABASE_LOCAL_HOST="${SUPABASE_LOCAL_HOST:-$(resolve_node_ip)}"
+# The snapshot's pg_hba.conf trusts loopback only.
+SUPABASE_LOCAL_HOST=127.0.0.1
 SUPABASE_LOCAL_URI="postgresql://postgres:postgres@${SUPABASE_LOCAL_HOST}:${SUPABASE_LOCAL_PORT}/postgres"
 export SUPABASE_LOCAL_HOST
 export SUPABASE_LOCAL_URI
 
 command -v apptainer >/dev/null 2>&1 || { echo "apptainer not found"; exit 1; }
-command -v psql >/dev/null 2>&1 || { echo "psql not found"; exit 1; }
 command -v rsync >/dev/null 2>&1 || { echo "rsync not found"; exit 1; }
 command -v tar >/dev/null 2>&1 || { echo "tar not found"; exit 1; }
 
-mkdir -p "$scratch_root" "$NODE_LOCAL_STORE_ROOT"
+mkdir -p "$pgrun_dir" "$NODE_LOCAL_STORE_ROOT"
 
 echo "Stopping old instance if present: $instance_name"
 apptainer instance stop "$instance_name" >/dev/null 2>&1 || true
 
-echo "Removing old extracted sandbox: $sandbox_dir"
-# rm -rf "$sandbox_dir"
+echo "Copying snapshot to $snapshot_tar"
+rsync -av --no-group --progress "$DATABASE_SNAPSHOT" "$snapshot_tar"
 
-echo "Copying sandbox tarball to $sandbox_tar"
-rsync -av --no-group --progress "$DATABASE_SANDBOX" "$sandbox_tar"
+echo "Extracting pgdata under $pgdb_root"
+rm -rf "$pgdata_dir"
+zstd -d -c "$snapshot_tar" | tar -xf - -C "$pgdb_root" pgdata
 
-echo "Extracting sandbox under $scratch_root"
-zstd -d -c "$sandbox_tar" | tar -xf - -C "$scratch_root"
-
-if [[ ! -d "$sandbox_dir" ]]; then
-  echo "Expected extracted sandbox at $sandbox_dir but it was not found"
+if [[ ! -f "$pgdata_dir/PG_VERSION" ]]; then
+  echo "No pgdata/ in $DATABASE_SNAPSHOT: expected a cod_*_snapshot.tar.zst"
   exit 1
 fi
-
-# FIXME: all these are not needed
-bind_dests=(
-  "/global"
-  "/clusterfs"
-  "/workspace/cell_observatory_platform"
-  "$DATA_DIR"
-  "$STORAGE_SERVER_DIR"
-  "$DATABASE_DIR"
-  "$NODE_LOCAL_STORE_ROOT"
-  "/scratch"
-  "/dev/shm"
-)
-
-for dest in "${bind_dests[@]}"; do
-  mkdir -p "${sandbox_dir}${dest}"
-done
+rm -f "$pgrun_dir"/.s.PGSQL.*
 
 echo "Starting Postgres Apptainer instance: $instance_name"
 env -u APPTAINER_BIND \
@@ -93,21 +66,21 @@ env -u APPTAINER_BIND \
     -u SINGULARITY_BINDPATH \
     apptainer instance start \
       --no-mount proc \
-      --writable \
-      --env POSTGRES_PASSWORD=postgres \
-      "$sandbox_dir" \
+      --bind "$pgdata_dir":/var/lib/postgresql/data \
+      --bind "$pgrun_dir":/var/run/postgresql \
+      "$POSTGRES_IMAGE" \
       "$instance_name"
 
 echo "Launching Postgres inside instance: $instance_name"
 apptainer exec instance://"$instance_name" postgres \
-    -c "listen_addresses=0.0.0.0" \
-    -c "port=${SUPABASE_LOCAL_PORT}" \
-    -c 'config_file=/etc/postgresql/postgresql.conf' &
+    -D /var/lib/postgresql/data \
+    -c "listen_addresses=127.0.0.1" \
+    -c "port=${SUPABASE_LOCAL_PORT}" &
 
 echo "Waiting for Postgres on $SUPABASE_LOCAL_URI"
 ready=0
 for ((i=0; i<wait_seconds; i+=2)); do
-  if psql "$SUPABASE_LOCAL_URI" --command="SELECT 1;" >/dev/null 2>&1; then
+  if apptainer exec instance://"$instance_name" pg_isready -h 127.0.0.1 -p "$SUPABASE_LOCAL_PORT" -U postgres -d postgres >/dev/null 2>&1; then
     ready=1
     break
   fi
@@ -122,4 +95,4 @@ if [[ "$ready" -ne 1 ]]; then
 fi
 
 echo "Database is up"
-psql "$SUPABASE_LOCAL_URI" --command="SELECT 1;"
+apptainer exec instance://"$instance_name" psql "$SUPABASE_LOCAL_URI" --command="SELECT 1;"

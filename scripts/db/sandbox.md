@@ -1,5 +1,11 @@
 # Create a postgresql sandbox database
 
+> **Training no longer loads `sandbox.tar.zst`.** The launchers, `scripts/db/local_start_sandbox.sh`
+> and CI load the database team's snapshots (`cod_*_snapshot.tar.zst` under
+> `CellObservatoryData/cod/db_snapshots`), which hold only `pgdata/`, and serve them with a
+> Postgres 17 SIF built from `scripts/db/postgres.def`. Set `DATABASE_SNAPSHOT` and
+> `POSTGRES_IMAGE` to override the defaults in `configs/paths/*.yaml`.
+
 ### Longterm read replica
 
 Use this option to create a longterm read replica of the production database on a local machine. 
