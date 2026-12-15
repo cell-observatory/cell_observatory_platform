@@ -12,8 +12,8 @@
 #     (training/helpers.py: write_training_done). A link that finds it exits
 #     in seconds without starting anything -- the one "excess" launch.
 #   - Crash guard: every link records "<rc> <runtime_s> <jobid>" in
-#     <outdir>/chain_last_exit (written by ray_lsf_cluster.sh's cleanup before
-#     it bkills the allocation, and by an EXIT trap as fallback); a follower whose predecessor ran for
+#     <outdir>/chain_last_exit (written by ray_lsf_cluster.sh's EXIT trap, or by its
+#     cleanup when it has to bkill the job); a follower whose predecessor ran for
 #     less than CHAIN_MIN_RUNTIME seconds (default 1200) without finishing
 #     stops the chain (a config error must not burn chain_jobs slots).
 #   - To stop a chain by hand: touch <outdir>/CHAIN_STOP, then bkill the

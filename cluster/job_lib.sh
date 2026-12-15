@@ -37,6 +37,27 @@ getfreeport() {
     done
 }
 
+# wait_for_head <timeout_seconds> <head_pid> <check command...>
+#   Run <check command> every 3 s until it succeeds. Fail when <head_pid> (the background
+#   process that starts the head) has exited, or after <timeout_seconds>.
+wait_for_head() {
+    local timeout=$1 head_pid=$2
+    shift 2
+    local start=$SECONDS
+    until "$@"; do
+        if ! kill -0 "$head_pid" 2>/dev/null; then
+            echo "Ray head process (pid $head_pid) exited before the head came up" >&2
+            return 1
+        fi
+        if (( SECONDS - start >= timeout )); then
+            echo "Ray head did not come up within ${timeout}s" >&2
+            return 1
+        fi
+        echo "Waiting for head node..."
+        sleep 3
+    done
+}
+
 # stop_ray_started_here <ray_start_pid> <ray_temp_dir>
 #   Stop the Ray node this job started, and only it: `ray stop` kills every Ray process
 #   the user owns on the node, other jobs' included. SIGTERM to `ray start --block` stops
