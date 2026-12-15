@@ -25,7 +25,7 @@ from cell_observatory_platform.utils.context import (
 )
 
 
-def _simple_dataloader(config: DictConfig):
+def _simple_dataloader(config: DictConfig, dp_degree=None, dp_rank=None):  # TorchNativeTrainer passes the dp split
     with open_dict(config):
         config.runtime = {
             "train_steps_per_epoch": 1,

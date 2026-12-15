@@ -1,0 +1,14 @@
+# DeepSpeed twin of tests.yaml: the same tiny MAE run on EpochBasedTrainer
+# (ZeRO-2, DeepSpeed checkpoints) instead of TorchNativeTrainer (FSDP2, DCP).
+#   python manager.py --config-name=tests_deepspeed
+defaults:
+  - tests
+  - /deepspeed/zero2
+  - _self_
+  - override /checkpoint: checkpoint
+  - override /parallelism: null
+  - override /schedulers: test_warmup_cosine_decay
+
+backend: DEEPSPEED
+trainer: cell_observatory_platform.training.loops.EpochBasedTrainer
+trainer_loop: null
