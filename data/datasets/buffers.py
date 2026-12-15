@@ -1,5 +1,7 @@
 from __future__ import annotations
+import os
 import sys
+import secrets
 import atexit
 import asyncio
 import contextlib
@@ -162,7 +164,11 @@ class HostMemoryBuffer:
         self.slot_bytes = int(np.prod(self.batch_shape)) * self.dtype.itemsize
 
         total_bytes = self.cap * self.slot_bytes
-        self._shm = shared_memory.SharedMemory(create=True, size=total_bytes)
+        # The cluster launchers set COD_SHM_PREFIX (psm_<job id>_), so a job's cleanup removes
+        # its own segments and not those of the user's other jobs on the node (utils/cleanup.py).
+        prefix = os.environ.get("COD_SHM_PREFIX")
+        shm_name = f"{prefix}{secrets.token_hex(4)}" if prefix else None
+        self._shm = shared_memory.SharedMemory(name=shm_name, create=True, size=total_bytes)
         self.name = self._shm.name
 
         self._try_get_free_drops = 0

@@ -37,6 +37,9 @@ pgdata_dir="${pgdb_root}/pgdata"
 pgrun_dir="${pgdb_root}/run"
 snapshot_tar="${pgdb_root}/snapshot.tar.zst"
 db_instance="cod_db_${run_id}"
+# Name this job's shared memory buffers psm_<job id>_* (data/datasets/buffers.py), so that
+# cleanup.py and clean_shm.sh remove only these and not the user's other jobs' on the node.
+export APPTAINERENV_COD_SHM_PREFIX="psm_${run_id}_"
 
 ############################## SETUP PORTS
 # for debugging
@@ -113,6 +116,7 @@ cleanup() {
     apptainer exec instance://"$db_instance" pg_ctl -D /var/lib/postgresql/data -m fast stop -w -t 30 \
         >/dev/null 2>&1 || true
     apptainer instance stop "$db_instance" >/dev/null 2>&1 || true
+    bash "$DIR/clean_shm.sh" "$run_id" || true
     rm -rf "${run_scratch:?}"
     rmdir "$tmpdir" 2>/dev/null || true  # the empty mount point apptainer made for $outdir
 }

@@ -13,13 +13,19 @@ PATH_ONLY_PREFIXES = ("nccl-",)
 def unlink_shared_memory() -> int:
     euid = os.geteuid()
     removed = 0
+    prefixes, path_only_prefixes = PREFIXES, PATH_ONLY_PREFIXES
+    # A cluster job names its segments COD_SHM_PREFIX (psm_<job id>_): remove only those,
+    # since the user's other jobs on the node may still be using theirs.
+    job_prefix = os.environ.get("COD_SHM_PREFIX")
+    if job_prefix:
+        prefixes, path_only_prefixes = (job_prefix,), ()
 
     if not SHM_DIR.is_dir():
         return 0
 
     for p in SHM_DIR.iterdir():
         name = p.name
-        if any(name.startswith(pref) for pref in PATH_ONLY_PREFIXES):
+        if any(name.startswith(pref) for pref in path_only_prefixes):
             try:
                 if p.stat().st_uid != euid:
                     continue
@@ -32,7 +38,7 @@ def unlink_shared_memory() -> int:
                 pass
             continue
 
-        if not any(name.startswith(pref) for pref in PREFIXES):
+        if not any(name.startswith(pref) for pref in prefixes):
             continue
 
         # try:
