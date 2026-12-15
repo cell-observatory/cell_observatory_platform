@@ -104,6 +104,7 @@ def get_dataloader(
         dbname=str(config.datasets.databases.dbname),
         dotenv_path=config.datasets.databases.dotenv_path,
         protocol=str(config.datasets.databases.protocol),
+        statement_timeout_ms=int(config.datasets.databases.get("statement_timeout_ms", 600_000)),
         verbose=bool(config.datasets.databases.verbose),
     )
     resolved_source = TableResolver.resolve_from_config(config, db_client=db)

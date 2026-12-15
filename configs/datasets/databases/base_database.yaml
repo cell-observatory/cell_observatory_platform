@@ -49,6 +49,8 @@ complete_tiles_only: false
 verbose: true # to print debug messages
 diagnostic_verbose: false # run the slow missing-channel-metadata diagnostic query
 protocol: cursor # protocol used to fetch data from source (default is 'binary', can also be 'csv' or 'cursor')
+# Per-query limit. Loading a whole cube shape of the Nov-05 snapshot (23.8M rows) takes ~7.5 min.
+statement_timeout_ms: 3600000
 node_local_store_root: ${oc.env:NODE_LOCAL_STORE_ROOT}
 node_local_table_keys: {}
 
