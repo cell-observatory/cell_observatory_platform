@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+# NOTE: This multijob launcher does not currently stage or unpack the local
+# sandbox database tarball on worker nodes, so tar-backed local DB training is
+# not supported here yet.
+
 # NCCL settings optimized for Ethernet without InfiniBand
 export NCCL_DEBUG=INFO
 export NCCL_IB_DISABLE=1
@@ -10,12 +14,16 @@ export NCCL_SHM_DISABLE=0
 export NCCL_DEBUG_SUBSYS=GRAPH
 export RAY_DEDUP_LOGS=0
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# Containers inherit this environment: keep packages in ~/.local from shadowing the
+# image's (a stale user-site ops3d broke training).
+export PYTHONNOUSERSITE=1
 export USER_POSTEXEC=/workspace/cell_observatory_platform/cluster/clean_shm.sh
 
 
 # parse args from `args_parser.sh` getopts
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 source "$DIR/args_parser.sh"
+mkdir -p "$outdir"  # also when launched directly, not only through manager.py
 
 tmpdir=/tmp/symlink_$(uuidgen | cut -d "-" -f5)
 echo "Create symlink: $outdir -> $tmpdir"

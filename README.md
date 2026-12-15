@@ -30,7 +30,7 @@
   - [Layers](#layers)
 - [Training](#training)
   - [EpochBasedTrainer (DeepSpeed)](#epochbasedtrainer-deepspeed)
-  - [ParallelEpochBasedTrainer (TorchTitan)](#parallelepochbasedtrainer-torchtitan)
+  - [TorchNativeTrainer (FSDP2)](#torchnativetrainer-fsdp2)
   - [Hooks](#hooks)
 - [Logging \& Experiment Tracking](#logging--experiment-tracking)
   - [Event Recording](#event-recording)
@@ -121,6 +121,7 @@ apptainer pull --arch amd64 --force develop_torch_26_01.sif docker://ghcr.io/cel
 ```
 
 ### arm64/aarch64
+Only `develop`, `main` and git-tag images include arm64; feature-branch images are amd64 only.
 ```shell
 apptainer pull --arch arm64 --force develop_torch_26_01_arm64.sif docker://ghcr.io/cell-observatory/cell_observatory_platform:develop_torch_26_01
 ```
@@ -173,7 +174,8 @@ clusters:
 
 ### 4. Run local training job
 ```bash
-python manager.py --config-name=configs/test_pretrain_4d_mae_local.yaml
+python manager.py --config-name=tests  # configs/tests.yaml: a tiny MAE on clusters/local and paths/local, TorchNativeTrainer (FSDP2)
+python manager.py --config-name=tests_deepspeed  # the same run on EpochBasedTrainer (DeepSpeed ZeRO-2)
 ```
 
 ### 5. Launch multiple training jobs or Ray Tune jobs
@@ -210,9 +212,9 @@ defaults:
 │           ┌────────────────────────┼────────────────────────┐               │
 │           ▼                        ▼                        ▼               │
 │  ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐          │
-│  │ EpochBased      │    │ ParallelEpoch   │    │   Inferencer    │          │
-│  │ Trainer         │    │ BasedTrainer    │    │                 │          │
-│  │ (DeepSpeed)     │    │ (TorchTitan)    │    │ (Distributed)   │          │
+│  │ EpochBased      │    │ TorchNative     │    │   Inferencer    │          │
+│  │ Trainer         │    │ Trainer         │    │                 │          │
+│  │ (DeepSpeed)     │    │ (FSDP2)         │    │ (Distributed)   │          │
 │  └─────────────────┘    └─────────────────┘    └─────────────────┘          │
 │           │                        │                        │               │
 │           └────────────────────────┼────────────────────────┘               │
@@ -353,18 +355,18 @@ Standard training loop with DeepSpeed ZeRO optimization:
 - Checkpoint saving/resuming
 - Hook-based extensibility
 
-## ParallelEpochBasedTrainer (TorchTitan)
+## TorchNativeTrainer (FSDP2)
 
-Advanced parallelism support via TorchTitan integration (**work in progress**):
-
-
+PyTorch-native training loop (`backend: TORCHTITAN`), selected with `/trainer/torch_native_trainer`
+together with `/parallelism/<arch>`, `/checkpoint/checkpoint_dcp`, a `*_torch` optimizer and a
+`*_torch` scheduler. `configs/tests.yaml` uses it; `configs/tests_deepspeed.yaml` is the DeepSpeed twin.
 
 **Features:**
-- **TP** (Tensor Parallelism): Shards model tensor
-- **CP** (Context Parallelism): Shards sequence dimension
-- **FSDP** (Model and Data Parallelism): FSDP-based sharding
-- **Torch Compile** support
-- **Activation checkpointing**
+- **FSDP2** data parallelism (`fully_shard`), or HSDP with `data_parallel_replicate_degree > 1`; no TP/CP/PP
+- **Mixed precision** through FSDP2's `MixedPrecisionPolicy`, optional float8 (H100+) or MX (B200+) linears
+- **Torch Compile** per block, and **activation checkpointing**
+- **DCP checkpoints** that can resume on a different world size
+- Epoch- or step-based iteration (`trainer_loop.iteration_mode`); no gradient accumulation
 
 ## Hooks
 
@@ -474,7 +476,7 @@ Here's what each configuration subdirectory handles:
 - **[`configs/hooks/`](configs/hooks)** - Training hooks configuration
 - **[`configs/checkpoint/`](configs/checkpoint)** - Checkpointing configurations
 - **[`configs/deepspeed/`](configs/deepspeed)** - DeepSpeed ZeRO configurations
-- **[`configs/parallelism/`](configs/parallelism)** - TorchTitan parallelism settings (TP, CP, PP, DP)
+- **[`configs/parallelism/`](configs/parallelism)** - TorchNativeTrainer settings (FSDP2/HSDP degrees, mixed precision, quantization, comm)
 - **[`configs/clusters/`](configs/clusters)** - Cluster configurations (SLURM, LSF, local)
 - **[`configs/paths/`](configs/paths)** - Path configurations for different environments (ABC, Janelia, CoreWeave)
 - **[`configs/loggers/`](configs/loggers)** - Logging configurations (WandB, Local CSV)

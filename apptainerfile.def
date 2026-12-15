@@ -4,6 +4,7 @@ Stage: base
 
 %environment
 export RUNNING_IN_DOCKER=TRUE
+export PATH="/workspace/cell_observatory_platform:${PATH}"
 export TERM=xterm-256color
 
 %files
@@ -30,14 +31,25 @@ apt-get update && apt-get install -y --no-install-recommends \
   zsh \
   vmtouch \
   fio \
-  prometheus \ 
+  prometheus \
   autoconf \
-  libxslt-dev \ 
-  xsltproc \ 
+  libxslt-dev \
+  xsltproc \
   docbook-xsl \
   libnuma-dev \
   software-properties-common \
+  rsync \
+  zstd \
+  pigz \
+  git-delta \
   && rm -rf /var/lib/apt/lists/*
+
+# postgres:17 needs to match the version in the sandbox.md and supabase.co
+echo "Install postgresql-client-17"
+curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor -o /etc/apt/trusted.gpg.d/postgresql.gpg && \
+  echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | tee /etc/apt/sources.list.d/pgdg.list && \
+  apt-get update && apt-get install -y postgresql-client-17 pgcopydb && \
+  rm -rf /var/lib/apt/lists/*
 
 echo "Install apptainer"
 add-apt-repository -y ppa:apptainer/ppa
@@ -50,7 +62,6 @@ mkdir -p /etc/apt/keyrings/ && \
   echo "deb [signed-by=/etc/apt/keyrings/grafana.gpg] https://apt.grafana.com beta main" | tee -a /etc/apt/sources.list.d/grafana.list
 
 apt-get update && \
-  apt-get install -y grafana && \
   apt-get install -y grafana-enterprise && \
   rm -rf /var/lib/apt/lists/*
 
@@ -61,11 +72,12 @@ echo "Install additional dependencies"
 # needs to have
 # sudo mount --bind ~/.cache/pip /tmp/pip
 pip list
-pip install -r requirements.txt --progress-bar off --cache-dir /tmp/pip
+pip install --ignore-installed cryptography
+pip install -r requirements.txt --ignore-installed --progress-bar off --cache-dir /tmp/pip
 pip list
 
 echo "Install ops3d kernels"
-IF [ "$(uname -m)" = "x86_64" ]; then
+if [ "$(uname -m)" = "x86_64" ]; then
     pip install https://raw.githubusercontent.com/cell-observatory/ops3d/main/dist/ops3d-0.1.0-cp312-cp312-linux_x86_64.whl
 elif [ "$(uname -m)" = "aarch64" ]; then
     pip install https://raw.githubusercontent.com/cell-observatory/ops3d/main/dist/ops3d-0.1.0-cp312-cp312-linux_aarch64.whl

@@ -1,10 +1,12 @@
 docker_image: null
-apptainer_image: /groups/betzig/betziglab/CellObservatoryData/apptainer_images/develop_torch_26_01.sif
+apptainer_image: /groups/betzig/betziglab/CellObservatoryData/apptainer_images/feature_inference-scaled_torch_26_01.sif
+database_sandbox: ${oc.env:DATABASE_SNAPSHOT,/groups/betzig/betziglab/CellObservatoryData/cod/db_snapshots/cod_20261105_0529453b9cf1_janelia_snapshot.tar.zst} # cod_*_snapshot.tar.zst (pgdata/ inside)
+postgres_image: ${oc.env:POSTGRES_IMAGE,/groups/betzig/betziglab/CellObservatoryData/apptainer_images/postgres17_noble.sif} # built from scripts/db/postgres.def
 
 # No need to change anything below
 # --------------------------------------------------------------------------------
 repo_path: ${oc.env:REPO_DIR}
-data_path: /groups/betzig/betziglab/thayer
+data_path: /groups/betzig/betziglab/CellObservatoryData/runs
 server_folder_path: /groups/betzig/betziglab/CellObservatoryData
 workdir: /workspace/${oc.env:REPO_NAME} # mapping your repo path to this path inside the container
 

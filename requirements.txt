@@ -15,6 +15,7 @@ pytest>=9.0.2  # needed because old pytest is installed in the base image
 pytorchvideo==0.1.5
 ray[all]==2.54.0
 scikit-image==0.26.0
+scipy==1.16.3  #todo remove when scipy.spatial is fixed in latest version
 seaborn==0.13.2
 supabase==2.28.0
 tensorstore==0.1.81
@@ -23,6 +24,11 @@ timm==1.0.25
 torchinfo==1.8.0
 torchmetrics==1.8.2
 torchtitan==0.2.0
+# --ignore-installed reinstalls torch over the base image's; unpinned, a fresh build takes the
+# newest (2.15 mixed with the base image's torchvision cannot create an NCCL process group)
+torch==2.12.1
+torchvision==0.27.1
+triton==3.7.1
 transformers==5.2.0
 trino==0.336.0
 ujson==5.11.0

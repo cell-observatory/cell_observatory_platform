@@ -25,6 +25,8 @@ env:
   BRANCH: ${{ github.head_ref || github.ref_name }} # 'main' or 'develop'
   PYTEST: python -m pytest --cache-clear -vvv --color=yes --disable-warnings -r fEX -s --log-cli-level=DEBUG -o log_cli=true --junit-xml=test_results/test-results # will get appended with _data.xml, _utils.xml, _models.xml, _training.xml later...
   TESTING: ${{ true }} # skip tests if we have this branch name
+  # arm64 builds under QEMU emulation and takes much longer, so only develop, main and tags publish it
+  DOCKER_PLATFORMS: ${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
   # TESTMON_DATAFILE: ~/.cache/TESTMON/.testmondata  # where testmon stores its data file
 
 jobs:
@@ -156,7 +158,7 @@ jobs:
           context: .
           file: ./Dockerfile
           push: false
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ env.DOCKER_PLATFORMS }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
@@ -175,8 +177,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    outputs:
-      IMAGENAME: ${{ steps.get-build-name.outputs.IMAGENAME }}
     steps:
       - name: Dump GitHub context
         env:
@@ -254,7 +254,7 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ env.DOCKER_PLATFORMS }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -264,13 +264,9 @@ jobs:
           provenance: false # disable provenance to avoid unknown/unknown
           sbom: false # disable sbom to avoid unknown/unknown
 
-      - id: get-build-name
-        run: |
-          echo "IMAGENAME=${{ fromJSON(steps.docker-push.outputs.metadata)['image.name'] }}" >> "$GITHUB_OUTPUT"
-
   sif_path:
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: read
     outputs:
@@ -290,7 +286,7 @@ jobs:
   get-bootstrap-sif-and-paths:
     needs: sif_path
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: read
       packages: write
@@ -409,7 +405,7 @@ jobs:
   build_SIF_file_from_apptainerfile:
     needs: get-bootstrap-sif-and-paths
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: write
       packages: write
@@ -417,13 +413,19 @@ jobs:
     outputs:
       output1: ${{ steps.apptainer_build_definition_file.outcome }}
     steps:
+      # the cache action does not expand ~, and its post step fails if the folder is missing
+      - name: Resolve ~/built_SIF
+        run: |
+          mkdir -p "$HOME/built_SIF"
+          echo "BUILT_SIF_DIR=$HOME/built_SIF" >> "$GITHUB_ENV"
+
       - name: Cache folder ~/built_SIF
         # uses: dmilkie/local-cache@main
         uses: MasterworksIO/action-local-cache@2
         with:
           # base: /home/mosaic/.cache/github_action_local_cache
           strategy: copy
-          path: /home/mosaic/built_SIF
+          path: ${{ env.BUILT_SIF_DIR }}
           key: built_SIF_${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}-app-${{ hashFiles('**/apptainerfile.def') }}-dockerfile-${{ hashFiles('**/Dockerfile') }}
 
       - name: Copy cached apptainer to ${{ needs.get-bootstrap-sif-and-paths.outputs.BUILT_SIF_PATH}} if checksums pass
@@ -461,32 +463,68 @@ jobs:
     if: needs.build_SIF_file_from_apptainerfile.outputs.output1 == 'failure'
     # if the apptainer build from the definition file failed, then we will try to build from the docker image.
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: write
       packages: write
       checks: write
+      actions: read # to wait for this run's docker-push job
+    # Not `needs: docker-push`: GitHub can only skip this job once all its needs finish, and
+    # apptainer-test needs this job, so the tests would wait for the Docker build every run.
     needs:
       [
-        docker-push,
         sif_path,
         build_SIF_file_from_apptainerfile,
         get-bootstrap-sif-and-paths,
       ]
     steps:
+      - name: Wait for this run's docker-push job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jobs="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          for _ in $(seq 1 240); do
+            state=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$jobs" \
+              | jq -r '.jobs[] | select(.name == "docker-push") | "\(.status) \(.conclusion)"')
+            echo "docker-push: ${state:-not started}"
+            case "$state" in
+              "completed success") exit 0 ;;
+              completed*) echo "docker-push did not succeed"; exit 1 ;;
+            esac
+            sleep 60
+          done
+          echo "timed out waiting for docker-push"; exit 1
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: |
+            type=schedule
+            type=ref,suffix=_${{ env.TORCH_VERSION }},event=branch
+            type=ref,suffix=_${{ env.TORCH_VERSION }},event=tag
+            type=ref,suffix=_${{ env.TORCH_VERSION }},event=pr
+
+      # the cache action does not expand ~, and its post step fails if the folder is missing
+      - name: Resolve ~/built_SIF
+        run: |
+          mkdir -p "$HOME/built_SIF"
+          echo "BUILT_SIF_DIR=$HOME/built_SIF" >> "$GITHUB_ENV"
+
       - name: Cache folder ~/built_SIF
         # uses: dmilkie/local-cache@main
         uses: MasterworksIO/action-local-cache@2
         with:
           # base: /home/mosaic/.cache/github_action_local_cache
           strategy: copy
-          path: /home/mosaic/built_SIF
+          path: ${{ env.BUILT_SIF_DIR }}
           key: built_SIF_${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}-app-${{ hashFiles('**/apptainerfile.def') }}-dockerfile-${{ hashFiles('**/Dockerfile') }}
 
-      - name: Build "${{ needs.sif_path.outputs.SIF_PATH }}_${{ env.TORCH_VERSION }}.sif" from docker://${{ needs.docker-push.outputs.IMAGENAME }}
+      - name: Build "${{ needs.sif_path.outputs.SIF_PATH }}_${{ env.TORCH_VERSION }}.sif" from docker://${{ fromJSON(steps.meta.outputs.json).tags[0] }}
         id: apptainer_build_docker_image
         run: |
-          apptainer build --nv --force ${{ needs.get-bootstrap-sif-and-paths.outputs.BUILT_SIF_PATH }} docker://${{ needs.docker-push.outputs.IMAGENAME }}
+          apptainer build --nv --force ${{ needs.get-bootstrap-sif-and-paths.outputs.BUILT_SIF_PATH }} docker://${{ fromJSON(steps.meta.outputs.json).tags[0] }}
                       
           echo "done building ${{ needs.get-bootstrap-sif-and-paths.outputs.BUILT_SIF_PATH }}, now copying to ~/built_SIF for caching"
           mkdir -p ~/built_SIF
@@ -520,7 +558,7 @@ jobs:
       (needs.build_SIF_file_from_dockerimage.result == 'skipped' || needs.build_SIF_file_from_dockerimage.result == 'success') &&
       (needs.build_SIF_file_from_apptainerfile.result == 'skipped' || needs.build_SIF_file_from_apptainerfile.result == 'success')
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     permissions:
       contents: write
       packages: write
@@ -538,35 +576,68 @@ jobs:
       REPO_DIR: ${{ github.workspace }}
       DATA_DIR: ${{ github.workspace }}
       STORAGE_SERVER_DIR: /groups/betzig/betziglab/CellObservatoryData
+      DATABASE_SNAPSHOT: /groups/betzig/betziglab/CellObservatoryData/cod/db_snapshots/cod_20261105_0529453b9cf1_janelia_snapshot.tar.zst
+      POSTGRES_IMAGE: /groups/betzig/betziglab/CellObservatoryData/apptainer_images/postgres17_noble.sif
       REQUIRED_SHM_GB: 64
       RAY_OBJECT_STORE_ALLOW_SLOW_STORAGE: 1
     steps:
+      # This job bind-mounts ${{ github.workspace }} into the container and runs
+      # pytest against it, but (unlike docker-build) had NO checkout — so on a
+      # persistent self-hosted runner it tested whatever stale / wrong-branch
+      # code a previous run left behind. Force-sync the workspace to the tested
+      # commit here. clean: false is REQUIRED: a default clean (git clean -ffdx)
+      # would delete the build_SIF-produced *.sif (now gitignored) that the
+      # apptainer exec below bind-mounts; checkout --force still resets tracked
+      # files to the commit and adds any files missing from a stale workspace.
+      - name: Checkout tested commit into the persistent workspace
+        uses: actions/checkout@v6
+        with:
+          submodules: "recursive"
+          clean: false
+
       # - name: Cache pytest .testmondata
       #   uses: actions/cache@v4
       #   with:
       #     path: ${{ env.TESTMON_DATAFILE }}
       #     key: TESTMON_DATAFILE_${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}-app-${{ hashFiles('**/apptainerfile.def') }}-dockerfile-${{ hashFiles('**/Dockerfile') }}-branchname
 
-      - name: Copy postgres database ~/db_files/sandbox to repo
+      - name: Resolve per-user scratch paths
         run: |
-          rsync -av --delete ~/db_files/sandbox/ /tmp/sandbox/
+          : "${USER:=$(id -un)}"
+          SCRATCH_ROOT="/scratch/${USER}"
+          NODE_LOCAL_STORE_ROOT="${SCRATCH_ROOT}/node_local_store"
+          mkdir -p "${NODE_LOCAL_STORE_ROOT}"
+          echo "SCRATCH_ROOT=${SCRATCH_ROOT}" >> "$GITHUB_ENV"
+          echo "NODE_LOCAL_STORE_ROOT=${NODE_LOCAL_STORE_ROOT}" >> "$GITHUB_ENV"
+          echo "Resolved SCRATCH_ROOT=${SCRATCH_ROOT}"
+          echo "Resolved NODE_LOCAL_STORE_ROOT=${NODE_LOCAL_STORE_ROOT}"
 
-      - name: Start postgres database in apptainer in background
+      - name: Parse local DB host and port from SUPABASE_LOCAL_URI
         run: |
-          if apptainer instance list | grep -q "my_postgres_instance"; then
-            apptainer instance stop my_postgres_instance || true
-          fi
+          python3 - <<'EOF' >> "$GITHUB_ENV"
+          import os
+          from urllib.parse import urlparse
+          uri = os.environ.get("SUPABASE_LOCAL_URI", "")
+          if not uri:
+              raise SystemExit("SUPABASE_LOCAL_URI is empty; set the secret")
+          u = urlparse(uri)
+          if not u.hostname or not u.port:
+              raise SystemExit(f"Could not parse host/port from URI: {uri!r}")
+          # the snapshot's pg_hba.conf trusts loopback only, and postgres listens on 127.0.0.1
+          print("SUPABASE_LOCAL_HOST=127.0.0.1")
+          print(f"SUPABASE_LOCAL_PORT={u.port}")
+          EOF
+          echo "Parsed SUPABASE_LOCAL_HOST=$(grep ^SUPABASE_LOCAL_HOST= "$GITHUB_ENV" | tail -1 | cut -d= -f2)"
+          echo "Parsed SUPABASE_LOCAL_PORT=$(grep ^SUPABASE_LOCAL_PORT= "$GITHUB_ENV" | tail -1 | cut -d= -f2)"
 
-          apptainer instance run --writable --env POSTGRES_PASSWORD=postgres /tmp/sandbox/ my_postgres_instance -c 'config_file=/etc/postgresql/postgresql.conf'
+      # Copies $DATABASE_SNAPSHOT under $SCRATCH_ROOT/pgdb, unpacks its pgdata/, and serves it
+      # with $POSTGRES_IMAGE on 127.0.0.1:$SUPABASE_LOCAL_PORT (instance sandbox_pg); fails if not ready.
+      - name: Start postgres from the DB snapshot
+        run: bash scripts/db/local_start_sandbox.sh
 
-          for i in {1..10}; do
-            if psql ${{ env.SUPABASE_LOCAL_URI }} --command="SELECT COUNT(*) FROM PREPARED;" && break; then
-              break
-            else
-              echo "Waiting for postgres to be ready..."
-              sleep 2
-            fi
-          done
+      - name: Inspect the training views
+        run: |
+          apptainer exec instance://sandbox_pg psql -h 127.0.0.1 -p "$SUPABASE_LOCAL_PORT" -U postgres -c "\dv api.*" || true
 
       - name: List files in the repository
         run: |
@@ -597,19 +668,35 @@ jobs:
             echo "/dev/shm: $SHM"
           fi
 
+      - name: Prepare SCRATCH_ROOT cache dirs
+        run: |
+          mkdir -p "${SCRATCH_ROOT}/home" \
+                   "${SCRATCH_ROOT}/.triton" \
+                   "${SCRATCH_ROOT}/.matplotlib" \
+                   "${SCRATCH_ROOT}/.cache" \
+                   "${NODE_LOCAL_STORE_ROOT}"
+
       - name: Set APPTAINER_BINDS
         id: apptainer_binds
         run: |
-          echo "APPTAINER_BINDS=--bind ${{ github.workspace }}:/workspace/${{ env.REPO_NAME }} --bind ${{ env.STORAGE_SERVER_DIR }} --bind ~/.cache/ --cwd /workspace/${{ env.REPO_NAME }}" >> "$GITHUB_OUTPUT"
+          echo "APPTAINER_BINDS=--bind ${{ github.workspace }}:/workspace/${{ env.REPO_NAME }} --bind ${{ env.STORAGE_SERVER_DIR }} --bind ~/.cache/ --bind ${SCRATCH_ROOT}:${SCRATCH_ROOT}:rw --cwd /workspace/${{ env.REPO_NAME }}" >> "$GITHUB_OUTPUT"
 
       - name: Set APPTAINER_RUN command
         id: apptainer_run
         run: |
           rm -f test_results/* || true
-          echo "APPTAINER_RUN=apptainer exec --userns --no-home ${{ steps.apptainer_binds.outputs.APPTAINER_BINDS }} --nv ${{ github.workspace }}/${{ needs.sif_path.outputs.SIF_PATH }}_${{ env.TORCH_VERSION }}.sif" >> "$GITHUB_OUTPUT"
+          echo "APPTAINER_RUN=apptainer exec --userns --home ${SCRATCH_ROOT}/home --env TRITON_CACHE_DIR=${SCRATCH_ROOT}/.triton --env MPLCONFIGDIR=${SCRATCH_ROOT}/.matplotlib --env XDG_CACHE_HOME=${SCRATCH_ROOT}/.cache --env SCRATCH_ROOT=${SCRATCH_ROOT} --env NODE_LOCAL_STORE_ROOT=${NODE_LOCAL_STORE_ROOT} --env PYTHONFAULTHANDLER=1 ${{ steps.apptainer_binds.outputs.APPTAINER_BINDS }} --nv ${{ github.workspace }}/${{ needs.sif_path.outputs.SIF_PATH }}_${{ env.TORCH_VERSION }}.sif" >> "$GITHUB_OUTPUT"
 
       - name: print environment variables
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} env
+
+      - name: Verify SCRATCH_ROOT writable inside container
+        run: |
+          ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} \
+            sh -c 'set -e; echo "Probing $NODE_LOCAL_STORE_ROOT"; \
+                   touch "$NODE_LOCAL_STORE_ROOT/.gha_writetest" && \
+                   rm "$NODE_LOCAL_STORE_ROOT/.gha_writetest" && \
+                   echo OK'
 
       # - name: print testmon
       #   run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ls -lhXRa ~/.cache/TESTMON
@@ -625,43 +712,54 @@ jobs:
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} nvidia-smi
 
       - name: pytest /tests/utils
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 2
           max_attempts: 2
           command: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_utils.xml tests/utils
 
+      - name: pytest /tests/cluster
+        if: ${{ !cancelled() && env.TESTING }}
+        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_cluster.xml tests/cluster
+        timeout-minutes: 5
+
       - name: pytest /tests/ops
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_ops.xml tests/ops
         timeout-minutes: 15
 
       - name: pytest /tests/data
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 60
           max_attempts: 2
-          command: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_data.xml tests/data
+          command: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_data.xml --run-localdb tests/data
 
       - name: pytest /tests/models
-        if: ${{ env.TESTING }}
+        if: ${{ !cancelled() && env.TESTING }}
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_models.xml tests/models
         timeout-minutes: 30
 
       - name: pytest /tests/training
-        if: ${{ env.TESTING }}
-        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_training.xml tests/training
+        if: ${{ !cancelled() && env.TESTING }}
+        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_training.xml --run-localdb tests/training
         timeout-minutes: 60
 
+      - name: pytest /tests/inference
+        if: ${{ !cancelled() && env.TESTING }}
+        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_inference.xml tests/inference
+        timeout-minutes: 25
+
       - name: pytest /tests/evaluation
-        if: ${{ env.TESTING }}
-        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_evaluation.xml tests/evaluation
+        if: ${{ !cancelled() && env.TESTING }}
+        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_evaluation.xml --run-localdb tests/evaluation
         timeout-minutes: 15
 
-      - name: print testmon2
-        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ls -lhXRa ~/.cache/TESTMON
+      # testmon caching is off (above), so there is no ~/.cache/TESTMON to list
+      # - name: print testmon2
+      #   run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ls -lhXRa ~/.cache/TESTMON
 
       - name: Publish Test Report
         uses: mikepenz/action-junit-report@49b2ca06f62aa7ef83ae6769a2179271e160d8e4 # "v6.3.1"
@@ -675,8 +773,7 @@ jobs:
 
       - name: Stop postgres database in apptainer
         if: always() # Ensure this runs even if previous steps fail
-        run: |
-          apptainer instance stop my_postgres_instance
+        run: bash scripts/db/local_stop_sandbox.sh
 
   list_cache_folder:
     if: always() # always list the cache folder, even if the build failed.
@@ -685,7 +782,7 @@ jobs:
       packages: write
       checks: write
     runs-on:
-      group: Default
+      group: gpu # helix (Quadro RTX 8000, sm_75); CUDA 13 torch needs sm_75+
     continue-on-error: true
     needs: [apptainer-test]
     steps:
@@ -703,10 +800,10 @@ jobs:
       #   continue-on-error: true
       #   run: |
       #     ls -alhXR ~/.cache/TESTMON
-      - name: List /home/mosaic/built_SIF folder
+      - name: List ~/built_SIF folder
         continue-on-error: true
         run: |
-          ls -alhXR /home/mosaic/built_SIF
+          ls -alhXR ~/built_SIF
 
         # - name: Surface failing tests
         #   if: always()
