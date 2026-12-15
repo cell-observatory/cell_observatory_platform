@@ -10,8 +10,6 @@ import connectorx as cx
 import pyarrow as pa
 from dotenv import load_dotenv
 
-from cell_observatory_platform.utils.context import node_ip
-
 logger = logging.getLogger(__name__)
 
 
@@ -41,11 +39,10 @@ class LocalArrowDatabase:
                 load_dotenv(dotenv_file, verbose=self.verbose, override=False)
             port = os.environ.get("SUPABASE_LOCAL_PORT")
             if not port:
-                raise ValueError(
-                    "SUPABASE_LOCAL_PORT must be set for dbname='local'. "
-                    "The local database host is resolved from the current node at runtime."
-                )
-            host = node_ip()
+                raise ValueError("SUPABASE_LOCAL_PORT must be set for dbname='local'.")
+            # Every node serves its own copy of the snapshot, whose pg_hba.conf trusts
+            # loopback only; SUPABASE_LOCAL_HOST points elsewhere for a DB on another host.
+            host = os.environ.get("SUPABASE_LOCAL_HOST") or "127.0.0.1"
             self.database_url = f"postgresql://postgres:postgres@{host}:{int(port)}/postgres"
             logger.info("[LocalArrowDatabase] resolved local URI: host=%s port=%s", host, port)
 

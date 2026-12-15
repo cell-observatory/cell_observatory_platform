@@ -61,7 +61,7 @@ def local_db() -> LocalArrowDatabase:
     COD_DATABASE_DSN (the env var the cell_observatory_database repo's own tests
     use) wins, so a restored dump on an arbitrary host/port can be tested without
     editing .env. Falling back to dbname="local" keeps the original behaviour,
-    which resolves the host from node_ip() + SUPABASE_LOCAL_PORT.
+    which resolves the host from SUPABASE_LOCAL_HOST (default 127.0.0.1) + SUPABASE_LOCAL_PORT.
     """
     dsn = os.environ.get("COD_DATABASE_DSN") or os.environ.get("PG17_DSN")
     if dsn:
