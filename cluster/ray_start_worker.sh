@@ -45,12 +45,14 @@ while getopts ":a:c:g:t:q:w:" option;do
     esac
 done
 
+source "$(dirname "${BASH_SOURCE[0]}")/job_lib.sh"
+
 _cleaned=0
 cleanup() {
     (( _cleaned )) && return
     _cleaned=1
     echo "Running worker node cleanup..."
-    ray stop --force >/dev/null 2>&1 || true
+    stop_ray_started_here "${ray_pid:-}" "$tmpdir"
     echo "Successfully stopped ray worker"
     python3 /workspace/cell_observatory_platform/utils/cleanup.py 
     echo "Successfully ran cleanup.py"
@@ -70,7 +72,9 @@ mkdir -p "$NODE_LOCAL_STORE_ROOT"
 python3 /workspace/cell_observatory_platform/utils/cleanup.py
 
 echo "Starting ray worker @ $(hostname) with CPUs[$cpus] & GPUs [$gpus] => $cluster_address"
-job="ray start --block --address=$cluster_address --num-cpus=$cpus --num-gpus=$gpus --temp-dir=$tmpdir --object-store-memory=$object_store_memory"
+# Workers bind ports the OS picks: with a fixed range, two jobs on a node hand out the same
+# ports, and a worker whose port the other job took first fails to start.
+job="ray start --block --address=$cluster_address --min-worker-port=0 --max-worker-port=0 --num-cpus=$cpus --num-gpus=$gpus --temp-dir=$tmpdir --object-store-memory=$object_store_memory"
 $job &
 ray_pid=$!
 

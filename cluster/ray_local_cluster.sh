@@ -21,6 +21,7 @@ mkdir -p "$NODE_LOCAL_STORE_ROOT"
 # parse args from `args_parser.sh` getopts
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 source "$DIR/args_parser.sh"
+source "$DIR/job_lib.sh"
 mkdir -p "$outdir"  # also when launched directly, not only through manager.py
 
 tmpdir=/tmp/symlink_$(uuidgen | cut -d "-" -f5)
@@ -37,22 +38,11 @@ mkdir -p "$training_scratch" "$pgrun_dir"
 # for debugging
 set -x
 
-#bias to selection of higher range ports
-function getfreeport()
-{
-    CHECK="do while"
-    while [[ ! -z $CHECK ]]; do
-        port=$(( ( RANDOM % 40000 )  + 20000 ))
-        CHECK=$(netstat -a | grep $port)
-    done
-    echo $port
-}
-
 port=$(getfreeport)
 echo "Head node will use port: $port"
 export port
 
-dashboard_port=$(getfreeport)
+dashboard_port=$(getfreeport "$port")
 echo "Dashboard will use port: $dashboard_port"
 export dashboard_port
 

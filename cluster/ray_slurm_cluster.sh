@@ -21,6 +21,7 @@ export APPTAINERENV_CUPY_CACHE_DIR=/scratch/cupy_kernel_cache
 # parse args from `args_parser.sh` getopts
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 source "$DIR/args_parser.sh"
+source "$DIR/job_lib.sh"
 mkdir -p "$outdir"  # also when launched directly, not only through manager.py
 
 tmpdir=/tmp/symlink_$(uuidgen | cut -d "-" -f5)
@@ -64,22 +65,11 @@ snapshot_tar="${pgdb_root}/snapshot.tar.zst"
 # for debugging
 set -x
 
-#bias to selection of higher range ports
-function getfreeport()
-{
-    CHECK="do while"
-    while [[ ! -z $CHECK ]]; do
-        port=$(( ( RANDOM % 40000 )  + 20000 ))
-        CHECK=$(netstat -a | grep $port)
-    done
-    echo $port
-}
-
 port=$(getfreeport)
 echo "Head node will use port: $port"
 export port
 
-dashboard_port=$(getfreeport)
+dashboard_port=$(getfreeport "$port")
 echo "Dashboard will use port: $dashboard_port"
 export dashboard_port
 
@@ -260,7 +250,9 @@ wait_for_ray_cluster() {
 # cleanup_node <host> <tmpdir_bindsrc> <pidfile_basename> <out_pid_array>
 #   Tear down ray and the local postgres instance on <host>. The cleanup
 #   pid file lives at <tmpdir>/<pidfile_basename> inside the container; on
-#   the host side that's <tmpdir_bindsrc>/<pidfile_basename>.
+#   the host side that's <tmpdir_bindsrc>/<pidfile_basename>. No `ray stop`
+#   here: it would kill every ray process the user owns on the node, other
+#   jobs' included.
 #   Backgrounded; pushes the bg srun pid into <out_pid_array> (a nameref
 #   to a bash array in the caller's scope).
 cleanup_node() {
@@ -289,7 +281,6 @@ cleanup_node() {
             # fallback: run cleanup ourselves
             python3 /workspace/cell_observatory_platform/utils/cleanup.py || true
             bash /workspace/cell_observatory_platform/cluster/clean_shm.sh || true
-            ray stop --force >/dev/null 2>&1 || true
             '
         apptainer instance stop mysql >/dev/null 2>&1 || true
     " >/dev/null 2>&1 &

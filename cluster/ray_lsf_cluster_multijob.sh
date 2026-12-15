@@ -33,22 +33,13 @@ echo "Create symlink: $outdir -> $tmpdir"
 # for debugging
 set -x
 
-#bias to selection of higher range ports
-function getfreeport()
-{
-    CHECK="do while"
-    while [[ ! -z $CHECK ]]; do
-        port=$(( ( RANDOM % 40000 )  + 20000 ))
-        CHECK=$(netstat -a | grep $port)
-    done
-    echo $port
-}
+source "$DIR/job_lib.sh"
 
 port=$(getfreeport)
 echo "Head node will use port: $port"
 export port
 
-dashboard_port=$(getfreeport)
+dashboard_port=$(getfreeport "$port")
 echo "Dashboard will use port: $dashboard_port"
 export dashboard_port
 

@@ -22,6 +22,7 @@ export USER_POSTEXEC=/workspace/cell_observatory_platform/cluster/clean_shm.sh
 # parse args from `args_parser.sh` getopts
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 source "$DIR/args_parser.sh"
+source "$DIR/job_lib.sh"
 mkdir -p "$outdir"  # also when launched directly, not only through manager.py
 
 ############################## JOB CHAINING (clusters.chain_jobs > 1)
@@ -62,22 +63,11 @@ snapshot_tar="${pgdb_root}/snapshot.tar.zst"
 # for debugging
 set -x
 
-#bias to selection of higher range ports
-function getfreeport()
-{
-    CHECK="do while"
-    while [[ ! -z $CHECK ]]; do
-        port=$(( ( RANDOM % 40000 )  + 20000 ))
-        CHECK=$(netstat -a | grep $port)
-    done
-    echo $port
-}
-
 port=$(getfreeport)
 echo "Head node will use port: $port"
 export port
 
-dashboard_port=$(getfreeport)
+dashboard_port=$(getfreeport "$port")
 echo "Dashboard will use port: $dashboard_port"
 export dashboard_port
 
@@ -275,8 +265,8 @@ run_user_task() {
 # cleanup_node <host> <tmpdir_bindsrc> <pidfile_basename> <out_pid_array>
 #   Single responsibility: deliver SIGTERM to the head/worker pid written
 #   into the bind-mounted tmpdir and wait for that process's own EXIT trap
-#   (defined in ray_start_cluster.sh / ray_start_worker.sh) to run ray stop
-#   and the per-node scratch/shm scrub. After the grace window, SIGKILL.
+#   (defined in ray_start_cluster.sh / ray_start_worker.sh) to stop its ray node
+#   and run the per-node scratch/shm scrub. After the grace window, SIGKILL.
 #
 #   We deliberately do NOT spawn a fresh `apptainer exec` here to re-run
 #   `ray stop`, `cleanup.py`, or `clean_shm.sh`:
