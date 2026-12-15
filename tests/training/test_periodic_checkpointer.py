@@ -11,7 +11,8 @@ from omegaconf import OmegaConf
 
 from cell_observatory_platform.training.checkpoint import WallClockTrigger
 from cell_observatory_platform.training.helpers import parse_duration
-from cell_observatory_platform.training.hooks import PeriodicCheckpointer
+from cell_observatory_platform.training import hooks
+from cell_observatory_platform.training.hooks import BestCheckpointer, PeriodicCheckpointer
 from cell_observatory_platform.training.loggers import EventRecorder
 
 
@@ -176,3 +177,30 @@ def test_after_train_saves_unsaved_state_with_completed_epoch_count():
     hook.after_train()
     (saved,) = trainer.checkpoint_manager.saved
     assert saved["metadata"]["epoch"] == 5
+
+
+# ----------------------------------------------------------- BestCheckpointer
+@pytest.mark.parametrize(
+    "backend, last_saved_step, attached",
+    [
+        ("TORCHTITAN", 58, True),     # DCP saved at this epoch's last step (period in steps)
+        ("TORCHTITAN", None, False),  # no save this epoch: metrics only
+        ("DEEPSPEED", None, True),    # DeepSpeed's period is in epochs (save_period=1)
+    ],
+)
+def test_best_checkpointer_attaches_checkpoint_saved_this_epoch(
+    monkeypatch, tmp_path, backend, last_saved_step, attached
+):
+    reports = []
+    monkeypatch.setattr(hooks, "report", lambda metrics, checkpoint=None: reports.append(checkpoint))
+    monkeypatch.setattr(hooks, "is_main_process", lambda: True)
+    hook = BestCheckpointer(checkpointdir=tmp_path, backend=backend)
+    hook.trainer = SimpleNamespace(
+        _epoch=0, _iter=58, best_metric=0.9, best_metric_epoch=0, _curr_val_metric=0.9,
+        checkpoint_save_period=58,  # torch-native: optimizer steps (one epoch of 58 steps)
+        checkpoint_manager=SimpleNamespace(save_period=1, _last_saved_step=last_saved_step),
+    )
+    hook.before_train()
+    hook.after_epoch()
+    assert len(reports) == 1
+    assert (reports[0] is not None) is attached

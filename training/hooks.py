@@ -935,11 +935,15 @@ class BestCheckpointer(HookBase):
     def _improved_this_epoch(self) -> bool:
         return getattr(self.trainer, "best_metric_epoch", None) == self.trainer._epoch
 
+    def _saved_this_epoch(self) -> bool:
+        if self.backend == "TORCHTITAN":
+            # checkpoint_save_period counts optimizer steps, not epochs: ask the DCP
+            # manager whether PeriodicCheckpointer (higher priority) saved at this step
+            return self.trainer.checkpoint_manager._last_saved_step == self.trainer._iter
+        return (self.trainer._epoch + 1) % self.period == 0
+
     def after_epoch(self):
-        attach = (
-            (self.trainer._epoch + 1) % self.period == 0
-            and self._improved_this_epoch()
-        )
+        attach = self._saved_this_epoch() and self._improved_this_epoch()
         checkpoint = (
             Checkpoint.from_directory(self.checkpoint_dir)
             if (attach and is_main_process())
