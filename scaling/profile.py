@@ -33,18 +33,23 @@ def layernorm_flops(n, d):
     return flops
 
 
-def self_attention_flops(num_tokens, input_dim, output_dim):
+def self_attention_flops(num_tokens, input_dim, output_dim, causal_frac=1.0):
+    """ causal_frac scales the token-token terms, e.g. (F + 1) / 2F for block-causal attention over F frames """
     flops = 3 * matmul_flops(num_tokens, input_dim, output_dim)  # Q, K and V
-    flops += matmul_flops(num_tokens, output_dim, num_tokens)  # Q*K^T
-    flops += num_tokens ** 2
-    flops += softmax_flops(num_tokens, num_tokens)
-    flops += matmul_flops(num_tokens, num_tokens, output_dim)  # softmax
+
+    pairwise = matmul_flops(num_tokens, output_dim, num_tokens)  # Q*K^T
+    pairwise += num_tokens ** 2
+    pairwise += softmax_flops(num_tokens, num_tokens)
+    pairwise += matmul_flops(num_tokens, num_tokens, output_dim)  # softmax
+
+    # full attention keeps the original integer count
+    flops += pairwise if causal_frac == 1.0 else causal_frac * pairwise
     return flops
 
 
-def msa_flops(num_tokens, embed_dim, heads):
+def msa_flops(num_tokens, embed_dim, heads, causal_frac=1.0):
     sa_flops = self_attention_flops(
-        num_tokens, embed_dim, embed_dim // heads
+        num_tokens, embed_dim, embed_dim // heads, causal_frac=causal_frac
     )
     flops = heads * sa_flops
     flops += matmul_flops(num_tokens, embed_dim, embed_dim)
@@ -58,9 +63,9 @@ def mlp_flops(num_tokens, embed_dim, mlp_dim):
     return flops
 
 
-def encoder_flops(num_tokens, embed_dim, heads, mlp_dim):
+def encoder_flops(num_tokens, embed_dim, heads, mlp_dim, causal_frac=1.0):
     flops = layernorm_flops(n=num_tokens, d=embed_dim)
-    flops += msa_flops(num_tokens, embed_dim, heads)
+    flops += msa_flops(num_tokens, embed_dim, heads, causal_frac=causal_frac)
     flops += num_tokens * embed_dim  # res connection
 
     flops += layernorm_flops(n=num_tokens, d=embed_dim)
@@ -85,14 +90,24 @@ def decoder_flops(num_tokens, embed_dim, heads, mlp_dim):
 
 
 def patchify_flops(num_tokens, patch_size, embed_dim):
-    latent_dim = np.product(patch_size)
+    latent_dim = np.prod(patch_size)
     flops = matmul_flops(num_tokens, latent_dim, embed_dim)
     flops += num_tokens * embed_dim  # Add positional embedding
     return flops
 
 
+def patch_embedding_flops(num_tokens, patch_size, embed_dim, training=False, input_requires_grad=False):
+    """ Matmul FLOPs of a linear patch projection (patch_size includes channels; bias and positional embedding excluded)
+        Training adds the weight gradient, and the input gradient only if input_requires_grad (raw pixels need none)
+    """
+    forward = 2 * int(num_tokens) * int(np.prod(patch_size)) * embed_dim
+    if not training:
+        return forward
+    return forward * (2 + int(input_requires_grad))
+
+
 def patchify(volume_size, patch_size, class_embedding=False, mask_ratio=0.):
-    num_tokens = np.product([s // p for s, p in zip(volume_size, patch_size)])
+    num_tokens = np.prod([s // p for s, p in zip(volume_size, patch_size)])
 
     if mask_ratio > 0:
         num_tokens = round(num_tokens * (1 - mask_ratio))
@@ -103,8 +118,8 @@ def patchify(volume_size, patch_size, class_embedding=False, mask_ratio=0.):
     return num_tokens
 
 
-def encoder_transformer_flops(num_tokens, layers, embed_dim, heads, mlp_dim):
-    flops = layers * encoder_flops(num_tokens, embed_dim, heads, mlp_dim)
+def encoder_transformer_flops(num_tokens, layers, embed_dim, heads, mlp_dim, causal_frac=1.0):
+    flops = layers * encoder_flops(num_tokens, embed_dim, heads, mlp_dim, causal_frac=causal_frac)
     # flops += patchify_flops(num_tokens, patch_size, embed_dim)
 
     gflops = np.round(flops / 1e9, 3)
@@ -203,7 +218,7 @@ def data_memory_footprint(volume_size, batch_size=1, dtype='float16'):
     else:
         s = 4.0
 
-    mem = int(s * batch_size * np.product(volume_size))
+    mem = int(s * batch_size * np.prod(volume_size))
     gbytes = mem / (1024.0 ** 3)
 
     logger.info(f"data memory: {mem:,d} B = {gbytes} GB using ({dtype})")
