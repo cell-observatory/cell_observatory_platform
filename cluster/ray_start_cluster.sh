@@ -49,12 +49,14 @@ while getopts ":i:p:d:c:g:t:q:" option;do
     esac
 done
 
+source "$(dirname "${BASH_SOURCE[0]}")/job_lib.sh"
+
 _cleaned=0
 cleanup() {
     (( _cleaned )) && return
     _cleaned=1
     echo "Running head node cleanup..."
-    ray stop --force >/dev/null 2>&1 || true
+    stop_ray_started_here "${head_pid:-}" "$tmpdir"
     echo "Successfully stopped ray head node"
     python3 /workspace/cell_observatory_platform/utils/cleanup.py
     echo "Successfully ran cleanup.py"
@@ -73,15 +75,7 @@ cluster_address="$ip:$port"
 
 mkdir -p "$NODE_LOCAL_STORE_ROOT"
 
-pick_agent_port() {
-    local p=$((dashboard_port + 1))
-    # if port lands inside the worker range, bump it out
-    if (( p >= 18999 && p <= 19999 )); then
-        p=$((20000 + (RANDOM % 10000)))  # 20000–29999
-    fi
-    echo "$p"
-}
-DASHBOARD_AGENT_PORT=$(pick_agent_port)
+DASHBOARD_AGENT_PORT=$((dashboard_port + 1))
 
 ############################## START RAY
 
@@ -89,7 +83,9 @@ DASHBOARD_AGENT_PORT=$(pick_agent_port)
 python3 /workspace/cell_observatory_platform/utils/cleanup.py
 
 echo "Starting ray head node @ $(hostname) => $cluster_address with CPUs[$cpus] & GPUs [$gpus]"
-job="ray start --block --head --node-ip-address=$ip --port=$port --dashboard-agent-listen-port=$DASHBOARD_AGENT_PORT --dashboard-host=0.0.0.0 --min-worker-port 18999 --max-worker-port 19999 --temp-dir=$tmpdir --num-cpus=$cpus --num-gpus=$gpus --object-store-memory=$object_store_memory"
+# Workers bind ports the OS picks: with a fixed range, two jobs on a node hand out the same
+# ports, and a worker whose port the other job took first fails to start.
+job="ray start --block --head --node-ip-address=$ip --port=$port --dashboard-port=$dashboard_port --dashboard-agent-listen-port=$DASHBOARD_AGENT_PORT --dashboard-host=0.0.0.0 --min-worker-port=0 --max-worker-port=0 --temp-dir=$tmpdir --num-cpus=$cpus --num-gpus=$gpus --object-store-memory=$object_store_memory"
 echo $job
 $job &
 head_pid=$!
