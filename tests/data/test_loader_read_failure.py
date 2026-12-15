@@ -7,6 +7,7 @@ mask channels come from the same tensorstore read -- healthy samples are untouch
 a warning is emitted once per (tile, region), and the counter increments per event.
 """
 
+import json
 import logging
 import os
 
@@ -71,6 +72,7 @@ def _make_loader(policy: str) -> LoaderActor:
     la.input_layout, la.batch_size = "TZYXC", B
     la.buffer_dtype = np.uint16
     la._handles, la.ctx, la.with_batched_api = {}, ts.Context(), True
+    la.array_subpath = None  # the fixture's tile path is itself the array
     la.batch_shape = (B, *SAMPLE, C)
     la.slot_bytes = int(np.prod(la.batch_shape)) * 2
     la._shm = _FakeShm(la.slot_bytes)
@@ -154,3 +156,22 @@ def test_invalid_policy_rejected():
             batch_size=1, input_layout="TZYXC", context_spec={}, pin_numa_node=False,
             read_failure_policy="bogus",
         )
+
+
+def test_get_handle_opens_the_image_array_inside_a_tile_group(tmp_path):
+    """Prepared tiles are zarr groups holding a TZYXC "image" array. With array_subpath the
+    loader reads that array; without it tensorstore rejects the group."""
+    path = str(tmp_path / "tile.zarr")
+    data = np.arange(T * Z * Y * X * C, dtype=np.uint16).reshape(T, Z, Y, X, C)
+    spec = {"driver": "zarr3", "kvstore": {"driver": "file", "path": path}, "path": "image",
+            "metadata": {"shape": list(data.shape), "data_type": "uint16"}, "create": True}
+    ts.open(spec).result().write(data).result()
+    with open(os.path.join(path, "zarr.json"), "w") as f:
+        json.dump({"zarr_format": 3, "node_type": "group", "attributes": {}}, f)
+
+    la = _make_loader("raise")
+    la.array_subpath = "image"
+    np.testing.assert_array_equal(la._get_handle(path).read().result(), data)
+
+    with pytest.raises(ValueError, match="node_type"):
+        _make_loader("raise")._get_handle(path)

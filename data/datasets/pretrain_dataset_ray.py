@@ -972,8 +972,11 @@ class LoaderActor:
         last_batch_policy: str = "drop",
         save_mode: Optional[Literal["overwrite", "append"]] = None,
         read_failure_policy: Literal["zero_fill", "raise"] = "zero_fill",
+        array_subpath: Optional[str] = None,
     ):
         self.dim = dim
+        # the array inside each tile's zarr group (e.g. "image"); None = the tile path is the array
+        self.array_subpath = array_subpath
         self.input_format = input_format.upper()
         self.pad_mode = pad_mode
         self.last_batch_policy = last_batch_policy
@@ -1098,7 +1101,7 @@ class LoaderActor:
             # cast=False: read in the on-disk dtype (uint16 counts). Do NOT pass a
             # float read dtype -- cast=True with fp16 would quantize counts > 2048
             # and overflow counts > 65504 before they reach the uint16 buffer.
-            h = read_zarr(path, context=self.ctx, cast=False)
+            h = read_zarr(path, context=self.ctx, cast=False, subpath=self.array_subpath)
             self._handles[path] = h
         return h
 
@@ -1401,6 +1404,7 @@ def _build_loader_dataset(
             "last_batch_policy": cfg.datasets.last_batch_policy,
             "save_mode": save_mode,
             "read_failure_policy": cfg.datasets.get("read_failure_policy", "zero_fill"),
+            "array_subpath": cfg.datasets.get("array_subpath", None),
         },
         compute=ray.data.ActorPoolStrategy(
             min_size=cfg.datasets.num_actors_min,

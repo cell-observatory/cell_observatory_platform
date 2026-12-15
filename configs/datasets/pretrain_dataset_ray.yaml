@@ -56,6 +56,9 @@ last_batch_policy: "drop"
 # "zero_fill" = zero the whole sample region (image + mask channels together), warn once per (tile, region),
 # count in LoaderActor.read_failure_count, continue; "raise" = abort the run (old behaviour).
 read_failure_policy: "zero_fill"
+# The array inside each tile's zarr group: prepared tiles (cod/prepared, the Nov-05 snapshot on)
+# are groups holding a TZYXC "image" array. null = the tile path is itself the array.
+array_subpath: image
 
 collate_fn:
   _target_: cell_observatory_platform.data.datasets.pretrain_dataset_ray.CollatorActor
