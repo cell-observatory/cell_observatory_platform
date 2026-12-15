@@ -4,13 +4,24 @@ export NCCL_DEBUG=INFO
 export NCCL_DEBUG_SUBSYS=GRAPH
 export RAY_DEDUP_LOGS=0
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# Containers inherit this environment: keep packages in ~/.local from shadowing the
+# image's (a stale user-site ops3d broke training).
+export PYTHONNOUSERSITE=1
+# Build JIT kernels (DeepSpeed ops, CuPy) in the container's /scratch, this job's node-local
+# training scratch, instead of one home cache shared by every node and GPU type.
+export APPTAINERENV_TORCH_EXTENSIONS_DIR=/scratch/torch_extensions
+export APPTAINERENV_CUPY_CACHE_DIR=/scratch/cupy_kernel_cache
 
 : "${SUPABASE_LOCAL_PORT:?SUPABASE_LOCAL_PORT must be set in the environment}"
+: "${NODE_LOCAL_STORE_ROOT:?NODE_LOCAL_STORE_ROOT must be set in the environment}"
 SCRATCH_ROOT="${SCRATCH_ROOT:-$(dirname "$NODE_LOCAL_STORE_ROOT")}"
+# Ray workers and the task open the node-local store inside the container, as on LSF and Slurm
+mkdir -p "$NODE_LOCAL_STORE_ROOT"
 
 # parse args from `args_parser.sh` getopts
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 source "$DIR/args_parser.sh"
+mkdir -p "$outdir"  # also when launched directly, not only through manager.py
 
 tmpdir=/tmp/symlink_$(uuidgen | cut -d "-" -f5)
 echo "Create symlink: $outdir -> $tmpdir"
@@ -144,6 +155,7 @@ apptainer exec --userns --nv \
     --bind $bind \
     --bind /dev/shm:/dev/shm \
     --bind $training_scratch:/scratch \
+    --bind $NODE_LOCAL_STORE_ROOT:$NODE_LOCAL_STORE_ROOT \
     --bind $outdir:$tmpdir \
     $env /workspace/cell_observatory_platform/cluster/ray_start_cluster.sh \
     -i $head_node_ip -p $port -d $dashboard_port -c $head_cpus -g $gpus -t $tmpdir -q $object_store_memory &
@@ -219,4 +231,5 @@ apptainer exec --userns --nv \
     --bind $bind \
     --bind $outdir:$tmpdir \
     --bind $training_scratch:/scratch \
+    --bind $NODE_LOCAL_STORE_ROOT:$NODE_LOCAL_STORE_ROOT \
     $env $tasks

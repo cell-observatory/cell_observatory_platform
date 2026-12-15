@@ -8,10 +8,14 @@ export NCCL_DEBUG=INFO
 export NCCL_DEBUG_SUBSYS=GRAPH
 export RAY_DEDUP_LOGS=0
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# Containers inherit this environment: keep packages in ~/.local from shadowing the
+# image's (a stale user-site ops3d broke training).
+export PYTHONNOUSERSITE=1
 
 # parse args from `args_parser.sh` getopts
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 source "$DIR/args_parser.sh"
+mkdir -p "$outdir"  # also when launched directly, not only through manager.py
 
 tmpdir=/tmp/symlink_$(uuidgen | cut -d "-" -f5)
 echo "Create symlink: $outdir -> $tmpdir"

@@ -10,11 +10,19 @@ export NCCL_SHM_DISABLE=0
 export NCCL_DEBUG_SUBSYS=GRAPH
 export RAY_DEDUP_LOGS=0
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# Containers inherit this environment: keep packages in ~/.local from shadowing the
+# image's (a stale user-site ops3d broke training).
+export PYTHONNOUSERSITE=1
+# Build JIT kernels (DeepSpeed ops, CuPy) in the container's /scratch, this job's node-local
+# training scratch, instead of one home cache shared by every node and GPU type.
+export APPTAINERENV_TORCH_EXTENSIONS_DIR=/scratch/torch_extensions
+export APPTAINERENV_CUPY_CACHE_DIR=/scratch/cupy_kernel_cache
 export USER_POSTEXEC=/workspace/cell_observatory_platform/cluster/clean_shm.sh
 
 # parse args from `args_parser.sh` getopts
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 source "$DIR/args_parser.sh"
+mkdir -p "$outdir"  # also when launched directly, not only through manager.py
 
 ############################## JOB CHAINING (clusters.chain_jobs > 1)
 # Exits immediately if the run is already complete; otherwise submits the
