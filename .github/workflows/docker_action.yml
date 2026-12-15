@@ -752,8 +752,9 @@ jobs:
         run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ${{ env.PYTEST }}_evaluation.xml tests/evaluation
         timeout-minutes: 15
 
-      - name: print testmon2
-        run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ls -lhXRa ~/.cache/TESTMON
+      # testmon caching is off (above), so there is no ~/.cache/TESTMON to list
+      # - name: print testmon2
+      #   run: ${{ steps.apptainer_run.outputs.APPTAINER_RUN }} ls -lhXRa ~/.cache/TESTMON
 
       - name: Publish Test Report
         uses: mikepenz/action-junit-report@49b2ca06f62aa7ef83ae6769a2179271e160d8e4 # "v6.3.1"
