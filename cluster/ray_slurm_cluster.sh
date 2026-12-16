@@ -60,6 +60,9 @@ pgdb_root="${job_scratch}/pgdb"
 pgdata_dir="${pgdb_root}/pgdata"
 pgrun_dir="${pgdb_root}/run"
 snapshot_tar="${pgdb_root}/snapshot.tar.zst"
+# Exists on a node from staging until its postgres instance has started: the cleanup waits
+# for it, or it would stop a database that is still starting, which then keeps running.
+db_starting="${pgdb_root}/db_starting"
 db_instance="cod_db_${SLURM_JOB_ID}"
 
 ############################## SETUP PORTS
@@ -125,6 +128,7 @@ stage_local_db_on_node() {
     echo "Copying local database to $host"
     srun --overlap -n1 -N1 -w "$host" bash -lc "
         mkdir -p $pgdb_root $pgrun_dir $training_scratch $NODE_LOCAL_STORE_ROOT
+        touch $db_starting
         rsync -avz --stats $database_sandbox $snapshot_tar
     "
 
@@ -159,6 +163,7 @@ start_local_db_on_node() {
                 --bind $pgdata_dir:/var/lib/postgresql/data \
                 --bind $pgrun_dir:/var/run/postgresql \
                 $postgres_image $db_instance
+        rm -f $db_starting
         apptainer exec instance://$db_instance postgres \
             -D /var/lib/postgresql/data \
             -c 'listen_addresses=127.0.0.1' \
@@ -287,6 +292,7 @@ cleanup_node() {
             kill -KILL \"\$pid\" 2>/dev/null || true
         fi
         bash $DIR/clean_shm.sh $SLURM_JOB_ID || true
+        for _ in \$(seq 60); do [ -e $db_starting ] || break; sleep 1; done  # see db_starting
         apptainer exec instance://$db_instance pg_ctl -D /var/lib/postgresql/data -m fast stop -w -t 30 \
             >/dev/null 2>&1 || true
         apptainer instance stop $db_instance >/dev/null 2>&1 || true
