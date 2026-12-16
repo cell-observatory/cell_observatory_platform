@@ -32,7 +32,7 @@ FAKES = {
     "apptainer": r"""
 nap() { "$FAKE_REAL_SLEEP" 0.05; }
 case "$1 $2" in
-  "instance start") rm -f "$FAKE_DIR/stopped_${@: -1}"; exit 0 ;;
+  "instance start") "$FAKE_REAL_SLEEP" "${FAKE_DB_START_DELAY:-0}"; rm -f "$FAKE_DIR/stopped_${@: -1}"; exit 0 ;;
   "instance stop") touch "$FAKE_DIR/stopped_$3"; exit 0 ;;
   "instance list") exit 0 ;;
 esac
@@ -213,7 +213,8 @@ def test_cluster_job_exits_with_task_rc_and_removes_its_scratch(fake_env, launch
 
 @pytest.mark.parametrize("launcher", ["ray_lsf_cluster.sh", "ray_slurm_cluster.sh", "ray_local_cluster.sh"])
 def test_dead_ray_head_fails_the_job_and_cleans_up(fake_env, launcher):
-    result, calls, _ = _launch(fake_env, launcher, timeout=60, FAKE_HEAD="die")
+    # the head dies while the database is still starting: the cleanup must still stop it
+    result, calls, _ = _launch(fake_env, launcher, timeout=60, FAKE_HEAD="die", FAKE_DB_START_DELAY="0.3")
 
     assert result.returncode == 1, result.stderr[-3000:]
     assert "exited before the head came up" in result.stderr
