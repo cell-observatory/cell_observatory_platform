@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# LSF warns the whole job. Keep this shell, Ray and monitoring children alive
+# until the driver finishes its safe save and the wrapper sends TERM to cleanup.
+trap '' USR2
 set -euo pipefail
 
 # NCCL settings optimized for Ethernet without InfiniBand
