@@ -85,13 +85,29 @@ def test_repeated_usr2_preserves_final_task_status_and_waits_for_save(fake_env, 
 
 def test_job_wide_warning_keeps_ray_and_database_children_alive(fake_env):
     _replace_task(fake_env, r'''
+        # The fake pg_isready succeeds immediately. Wait for both asynchronous
+        # fake databases to publish their PIDs before testing signal survival.
+        pid_files=("$FAKE_OUT/cleanup_head.pid" "$FAKE_OUT/ray_worker_0/cleanup_0.pid"
+                   "$FAKE_DIR/database_hostA.pid" "$FAKE_DIR/database_hostB.pid")
+        for _ in $(seq 100); do
+            ready=1
+            for pf in "${pid_files[@]}"; do [ -s "$pf" ] || ready=0; done
+            [ "$ready" = 1 ] && break
+            "$FAKE_REAL_SLEEP" 0.02
+        done
+        for pf in "${pid_files[@]}"; do
+            [ -s "$pf" ] && kill -0 "$(cat "$pf")" || {
+                echo "Service was not alive before warning: $pf" >&2; exit 96;
+            }
+        done
         # _launch creates a separate session: signal exactly this synthetic job.
         kill -USR2 0
         "$FAKE_REAL_SLEEP" 0.2
         [ -f "$FAKE_OUT/STOP_REQUESTED" ] || exit 98
-        for pf in "$FAKE_OUT/cleanup_head.pid" "$FAKE_OUT/ray_worker_0/cleanup_0.pid" \
-                  "$FAKE_DIR"/database_*.pid; do
-            kill -0 "$(cat "$pf")" || exit 97
+        for pf in "${pid_files[@]}"; do
+            kill -0 "$(cat "$pf")" || {
+                echo "Service died after warning: $pf" >&2; exit 97;
+            }
         done
         echo safe-checkpoint-saved >> "$FAKE_DIR/calls"
         exit 75
@@ -104,7 +120,7 @@ def test_job_wide_warning_keeps_ray_and_database_children_alive(fake_env):
     result, calls, outdir = _launch(
         fake_env, "ray_lsf_cluster.sh", timeout=30, FAKE_OUT=str(fake_env["tmp"] / "out"),
     )
-    assert result.returncode == 75, result.stderr[-3000:]
+    assert result.returncode == 75, result.stderr
     assert (outdir / "chain_last_exit").read_text().split()[0] == "75"
     assert "safe-checkpoint-saved" in calls.splitlines()
     assert {"ray node stopped on hostA", "ray node stopped on hostB"} <= set(calls.splitlines())

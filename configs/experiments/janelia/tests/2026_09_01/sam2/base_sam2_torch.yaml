@@ -179,7 +179,5 @@ hooks:
   - name: periodic_checkpointer
     file_prefix: latest_model
     backend: TORCHTITAN
-    # 4h guardrail (clusters.timelimit is 04:00 on the b300 queue): checkpoint
-    # ~30 min before the limit. The hook clock starts at trainer construction,
-    # so container + Ray start-up time is NOT counted; 3h30m leaves margin.
-    time_interval: 3h30m
+    # no time_interval here: the hourly clusters.checkpoint_time_interval of
+    # /clusters/janelia_b300 applies (the hook clock starts at trainer construction)

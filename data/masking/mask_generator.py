@@ -221,6 +221,16 @@ class MaskGenerator(object):
             v = i.value
         return v
 
+    # A checkpoint saves and restores this (training/rng_state.py): each call seeds a new
+    # generator from the counter, so the counter is the whole random state of the masks.
+    def rng_state_dict(self) -> Dict[str, int]:
+        with self._itr_counter.get_lock():
+            return {"itr_counter": int(self._itr_counter.value)}
+
+    def load_rng_state_dict(self, state: Dict[str, int]) -> None:
+        with self._itr_counter.get_lock():
+            self._itr_counter.value = int(state["itr_counter"])
+
     def _sample_block_size(self, generator):
         # sample temporal block mask scale
         if self.time > 1:

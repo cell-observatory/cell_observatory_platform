@@ -31,17 +31,19 @@ FAKES = {
     "scancel": "",
     "apptainer": r"""
 nap() { "$FAKE_REAL_SLEEP" 0.05; }
+# Instances with the same name live on different hosts in production.
+instance_scope="${FAKE_HOST:-local}"
 case "$1 $2" in
-  "instance start") "$FAKE_REAL_SLEEP" "${FAKE_DB_START_DELAY:-0}"; rm -f "$FAKE_DIR/stopped_${@: -1}"; exit 0 ;;
-  "instance stop") touch "$FAKE_DIR/stopped_$3"; exit 0 ;;
+  "instance start") "$FAKE_REAL_SLEEP" "${FAKE_DB_START_DELAY:-0}"; rm -f "$FAKE_DIR/stopped_${instance_scope}_${@: -1}"; exit 0 ;;
+  "instance stop") touch "$FAKE_DIR/stopped_${instance_scope}_$3"; exit 0 ;;
   "instance list") exit 0 ;;
 esac
 if [[ "$2" == instance://* ]]; then
     name=${2#instance://}
     case "$3" in
       postgres)  # runs until pg_ctl stop or instance stop
-        for _ in $(seq 1200); do [ -f "$FAKE_DIR/stopped_$name" ] && exit 0; nap; done; exit 0 ;;
-      pg_ctl) echo "database stopped on ${FAKE_HOST:-local}" >> "$FAKE_DIR/calls"; touch "$FAKE_DIR/stopped_$name"; exit 0 ;;
+        for _ in $(seq 1200); do [ -f "$FAKE_DIR/stopped_${instance_scope}_$name" ] && exit 0; nap; done; exit 0 ;;
+      pg_ctl) echo "database stopped on ${FAKE_HOST:-local}" >> "$FAKE_DIR/calls"; touch "$FAKE_DIR/stopped_${instance_scope}_$name"; exit 0 ;;
       *) exit 0 ;;
     esac
 fi

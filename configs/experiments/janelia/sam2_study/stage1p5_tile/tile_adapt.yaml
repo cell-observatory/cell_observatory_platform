@@ -28,8 +28,7 @@ clusters:
   worker_nodes: 1
   gpus_per_worker: 8
   batch_size: 16              # 2 per GPU with max_masks 96: 214 GiB, 1.74 s/step (4 per GPU OOMs at 96 masks; the 237 GiB c1024 probe used 48)
-  timelimit: 04:00
-  chain_jobs: 3               # the epoch spans ~4.5 h at 2 per GPU (two 4 h links); the third is the crash guard
+  # the epoch spans ~4.5 h at 2 per GPU: one 24 h job of the cluster defaults; the chain only covers a crash
 
 schedulers: {epochs: 1, warmup: 0.1, cooldown: 0, cos_min_ratio: 0.05}
 optimizers:
@@ -60,8 +59,7 @@ hooks:
   - name: periodic_writer
   - name: periodic_checkpointer
     file_prefix: latest_model
-    backend: TORCHTITAN
-    time_interval: 55m
+    backend: TORCHTITAN       # no time_interval: the hourly clusters.checkpoint_time_interval applies
   - name: best_checkpointer
     checkpointdir: ${checkpoint.checkpoint_manager.save_checkpointdir}
   - name: best_metric_saver

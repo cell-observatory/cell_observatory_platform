@@ -225,7 +225,58 @@ def main(cfg: DictConfig):
         )
 
 
-def write_chain_resubmit_script(outdir: str, bsub_args: list[str], ray_wrap: str, chain_min_runtime: int) -> Path:
+def chain_links(cfg: DictConfig) -> int:
+    """Jobs the LSF chain of this run may use (``clusters.chain_jobs``); 1 = no chain.
+
+    Only a training job that checkpoints is chained. Every later link resumes from
+    the run's newest checkpoint and the chain ends at TRAINING_DONE, which only a
+    finished training run writes: any other job would start over in every link.
+    """
+    chain_jobs = int(cfg.clusters.get("chain_jobs", 1) or 1)
+    if cfg.clusters.launcher_type != "lsf" or chain_jobs <= 1:
+        return 1
+    hooks = OmegaConf.select(cfg, "hooks.hooks_list", default=None) or []
+    if cfg.get("job_type", "train") != "train":
+        reason = f"job_type is {cfg.job_type}, not train"
+    elif cfg.get("run_type", "single_run") == "tune":
+        reason = "a tune run keeps its own trial checkpoints"
+    elif cfg.clusters.multijob_submission:
+        reason = "the multijob launcher has no chain gate"
+    elif not any(h.get("name") == "periodic_checkpointer" for h in hooks):
+        reason = "the run has no periodic_checkpointer hook, so a later job could not resume"
+    else:
+        return chain_jobs
+    print(f"Not chaining this job (clusters.chain_jobs={chain_jobs}): {reason}")
+    return 1
+
+
+def runlimit_warning_minutes(cfg: DictConfig) -> int:
+    """Minutes before its run limit at which a chained job is told to save and leave
+    (``clusters.runlimit_warning_minutes``, sent by LSF as SIGUSR2); 0 = no warning.
+
+    The warning is left out when it would take more than half of the run limit: the
+    job would be asked to leave before it has done its work (a short smoke job keeps
+    running to its limit, as before).
+    """
+    warning = int(cfg.clusters.get("runlimit_warning_minutes", 0) or 0)
+    timelimit = cfg.clusters.get("timelimit", None)
+    if warning <= 0 or timelimit is None:
+        return 0
+    # bsub -W takes [hours:]minutes; an unquoted 00:20 in YAML is already the integer 20
+    parts = [int(p) for p in str(timelimit).strip().split(":")]
+    limit = parts[-1] + 60 * (parts[0] if len(parts) == 2 else 0)
+    if 2 * warning > limit:
+        print(
+            f"No run-limit warning for this job: clusters.runlimit_warning_minutes={warning} "
+            f"is more than half of its {limit} min run limit"
+        )
+        return 0
+    return warning
+
+
+def write_chain_resubmit_script(
+    outdir: str, bsub_args: list[str], ray_wrap: str, chain_min_runtime: int, chain_max_stalled_links: int = 2
+) -> Path:
     """Write ``<outdir>/chain_resubmit.sh``: the bsub command for the next link of
     an LSF job chain. ``bsub_args`` are the resource/queue/name/log arguments of
     the parent job (no -w, -env or command). The wrapper (cluster/chain_lib.sh)
@@ -239,7 +290,9 @@ def write_chain_resubmit_script(outdir: str, bsub_args: list[str], ray_wrap: str
         ': "${PARENT_JOBID:?PARENT_JOBID unset}" "${CHAIN_REMAINING:?CHAIN_REMAINING unset}"',
         "exec " + " ".join(bsub_args) + " \\",
         '    -w "ended(${PARENT_JOBID})" \\',
-        f'    -env "all,CHAIN_REMAINING=${{CHAIN_REMAINING}},CHAIN_MIN_RUNTIME=${{CHAIN_MIN_RUNTIME:-{chain_min_runtime}}}" \\',
+        '    -env "all,CHAIN_REMAINING=${CHAIN_REMAINING},'
+        f"CHAIN_MIN_RUNTIME=${{CHAIN_MIN_RUNTIME:-{chain_min_runtime}}},"
+        f'CHAIN_MAX_STALLED_LINKS=${{CHAIN_MAX_STALLED_LINKS:-{chain_max_stalled_links}}}" \\',
         "    " + q(ray_wrap),
         "",
     ]
@@ -346,8 +399,8 @@ def launch_job(cfg: DictConfig, run_config_name: str = None):
     # LSF job chaining (clusters.chain_jobs > 1): every link of the chain runs
     # the same task with resume pointed at the run's own checkpoint dir (the
     # first link finds none and starts fresh); see cluster/chain_lib.sh.
-    chain_jobs = int(cfg.clusters.get("chain_jobs", 1) or 1)
-    if cfg.clusters.launcher_type == "lsf" and chain_jobs > 1:
+    chain_jobs = chain_links(cfg)
+    if chain_jobs > 1:
         task += f" checkpoint.resume_run=true paths.resume_checkpointdir={outdir}/checkpoints"
 
     if cfg.clusters.multijob_submission:
@@ -509,11 +562,21 @@ def launch_job(cfg: DictConfig, run_config_name: str = None):
         sjob_worker_nodes.append(f"-o {outdir}/{cfg.clusters.job_name}.log")
 
         if chain_jobs > 1:
+            # Ahead of the run limit LSF sends SIGUSR2: the run saves at its next step
+            # boundary and leaves, and the next link resumes (training/preemption.py).
+            warning = runlimit_warning_minutes(cfg)
+            if warning:
+                sjob_worker_nodes.append(f"-wa 'USR2' -wt '{warning}'")
             # the follower command (same resources, held until the parent
             # ends) is run by the wrapper at every link's start
             chain_min_runtime = int(cfg.clusters.get("chain_min_runtime", 1200) or 1200)
-            write_chain_resubmit_script(outdir, sjob_worker_nodes, ray_wrap, chain_min_runtime)
-            env_spec = f"all,CHAIN_REMAINING={chain_jobs - 1},CHAIN_MIN_RUNTIME={chain_min_runtime}"
+            # links in a row that may end without a newer checkpoint before the chain stops
+            chain_max_stalled_links = int(cfg.clusters.get("chain_max_stalled_links", 2) or 2)
+            write_chain_resubmit_script(outdir, sjob_worker_nodes, ray_wrap, chain_min_runtime, chain_max_stalled_links)
+            env_spec = (
+                f"all,CHAIN_REMAINING={chain_jobs - 1},CHAIN_MIN_RUNTIME={chain_min_runtime},"
+                f"CHAIN_MAX_STALLED_LINKS={chain_max_stalled_links}"
+            )
         else:
             env_spec = "all"
 

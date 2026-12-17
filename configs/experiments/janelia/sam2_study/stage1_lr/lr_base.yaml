@@ -1,6 +1,6 @@
 # @package _global_
 # Stage 1 (LR sweep) base: the Stage-0 recipe (1 click, bs 8/GPU) on the full 2026-09-03 snapshot, 20 epochs, one B300 node,
-# chained 4 h jobs. Plan + budget: configs/experiments/janelia/sam2_study/plans/stage1_lr_plan.md. Only optimizers.lr varies (lr_sweep.yaml).
+# chained 24 h jobs (the janelia_b300 defaults). Plan + budget: configs/experiments/janelia/sam2_study/plans/stage1_lr_plan.md. Only optimizers.lr varies (lr_sweep.yaml).
 defaults:
   - /experiments/janelia/sam2_study/recipe/recipe_r1
   - _self_
@@ -12,9 +12,7 @@ clusters:
   worker_nodes: 1
   gpus_per_worker: 8
   batch_size: 64              # 8 per GPU (global 64; the old good run used global 40 at lr 1e-4)
-  timelimit: 04:00
-  chain_jobs: 14              # 20 epochs x 1.8 h = 36 h -> ~11 x 3.5 h links + spares; stops at TRAINING_DONE
-  chain_min_runtime: 1200
+  # 20 epochs x 1.8 h = 36 h: two of the 24 h jobs the cluster defaults chain (up to 7); stops at TRAINING_DONE
 
 datasets:
   split: 0.02                 # ~5 k val cubes (~3 min/epoch); train ~247 k of the 252,431 in-bounds cubes
@@ -67,8 +65,7 @@ hooks:
   - name: periodic_writer
   - name: periodic_checkpointer
     file_prefix: latest_model
-    backend: TORCHTITAN
-    time_interval: 55m        # wall-clock saves at 0:55, 1:50, 2:45, 3:40 after trainer init (init is ~3 min after job start): the last one lands ~15 min before the 4 h link limit; 58 min put it at the limit and it was skipped (2026-09-09); plus the per-epoch save above
+    backend: TORCHTITAN       # no time_interval: the hourly clusters.checkpoint_time_interval applies, plus the per-epoch save above
   - name: best_checkpointer
     checkpointdir: ${checkpoint.checkpoint_manager.save_checkpointdir}
   - name: best_metric_saver

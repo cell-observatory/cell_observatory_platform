@@ -295,6 +295,19 @@ def main(cfg: DictConfig):
     #                                ray_slurm_cluster.sh
     # depending on the cluster Hydra configuration
 
+    # A single training run stops on request at a step boundary (training/preemption.py):
+    # the driver turns SIGUSR2 into the request, and its exit code tells a job chain
+    # whether the run is complete.
+    outdir = OmegaConf.select(cfg, "paths.outdir", default=None)
+    stoppable = bool(outdir) and str(cfg.get("job_type", "train")) == "train" and cfg.run_type == "single_run"
+    if stoppable:
+        from cell_observatory_platform.training import preemption
+
+        if not os.environ.get("LSB_JOBID"):
+            # no job wrapper did it: a request left by an earlier run would stop this one
+            preemption.clear_stop_request(outdir)
+        preemption.install_stop_signal_handler(outdir)
+
     cluster_resources = initialize_session(cfg)
 
     if cfg.run_type == "single_run":
@@ -306,7 +319,7 @@ def main(cfg: DictConfig):
         sys.exit(1)
 
     logger.info(f"Total time elapsed: {time.time() - timeit:.2f} sec.")
-    sys.exit(0)
+    sys.exit(preemption.driver_exit_code(outdir) if stoppable else 0)
 
 
 if __name__ == "__main__":

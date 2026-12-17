@@ -351,9 +351,12 @@ def _resume_dir_has_checkpoint(config: DictConfig) -> bool:
     if str(config.get("backend", "DEEPSPEED")).upper() == "TORCHTITAN":
         # DCP layout: <resume_dir>/step-<N>/.metadata
         return Path(resume_dir).is_dir() and any(Path(resume_dir).glob("step-*/.metadata"))
+    from cell_observatory_platform.training.checkpoint import CheckpointManager
+
     tag = config.checkpoint.checkpoint_manager.get("checkpoint_tag", None) or "best_model"
-    tag_dir = Path(resume_dir) / tag
-    return tag_dir.is_dir() and any(tag_dir.glob("*model_states.pt"))
+    # the tag or a version it replaced (<tag>.step-<N>): the same test the manager
+    # makes when it chooses between a resume and a pretrained start
+    return bool(CheckpointManager.versions(resume_dir, tag))
 
 
 _DURATION_RE = re.compile(
@@ -458,8 +461,10 @@ def resume_run(trainer, config: DictConfig):
         if str(config.get("backend", "DEEPSPEED")).upper() == "TORCHTITAN":
             _has_existing = _save_dir.is_dir() and any(_save_dir.glob("step-*/.metadata"))
         else:
+            from cell_observatory_platform.training.checkpoint import CheckpointManager
+
             _tag = config.checkpoint.checkpoint_manager.get("checkpoint_tag", None) or "best_model"
-            _has_existing = (_save_dir / _tag).is_dir() and any((_save_dir / _tag).glob("*model_states.pt"))
+            _has_existing = bool(CheckpointManager.versions(_save_dir, _tag))
         if _has_existing:
             raise RuntimeError(
                 f"save_checkpointdir {_save_dir} already holds a checkpoint "

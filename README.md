@@ -365,8 +365,64 @@ together with `/parallelism/<arch>`, `/checkpoint/checkpoint_dcp`, a `*_torch` o
 - **FSDP2** data parallelism (`fully_shard`), or HSDP with `data_parallel_replicate_degree > 1`; no TP/CP/PP
 - **Mixed precision** through FSDP2's `MixedPrecisionPolicy`, optional float8 (H100+) or MX (B200+) linears
 - **Torch Compile** per block, and **activation checkpointing**
-- **DCP checkpoints** that can resume on a different world size
+- **DCP checkpoints**: a weights-only start (`paths.pretrained_checkpointdir`) loads on any world size; a full resume keeps the saved one (see below)
 - Epoch- or step-based iteration (`trainer_loop.iteration_mode`); no gradient accumulation
+
+## Checkpoints, resume and job chains
+
+These are defaults, each set in the config. Both trainers save after every epoch
+(`checkpoint_manager.save_period` for DeepSpeed, `trainer_loop.checkpoint_every_n_epochs` for
+torch-native) and at the end of the run. With a wall-clock interval set
+(`clusters.checkpoint_time_interval`, 1 h in the Janelia cluster files; a hook's own `time_interval`
+wins, `null` turns it off) they also save at the first step boundary after each interval. A save is
+written to a `tmp-` directory and renamed once every rank has written its part, so a save that fails
+or is killed publishes nothing. The `checkpoint_manager.keep_latest_k` newest usable checkpoints stay
+on disk (3 by default): DCP as `step-<N>`, DeepSpeed as `<tag>` and the versions it replaced,
+`<tag>.step-<N>`.
+
+**Full resume** (`paths.resume_checkpointdir`) takes the newest usable checkpoint, the same on every
+rank, and falls back to the one before it when the newest is damaged:
+
+- DCP: a checkpoint whose `.metadata`, shards, sidecar or random-number states are missing, short or
+  unreadable is skipped. One that passes these checks and whose tensor data then fails to read is
+  marked with an `UNUSABLE` file, and the checkpoint before it is loaded in the same process.
+- DeepSpeed: a version whose listed files, sidecar or random-number states are missing, short or
+  unreadable is skipped, and one whose model states file does not read is marked `UNUSABLE`. An
+  error of the engine's own load after that (optimizer states, another architecture) stays an error:
+  there is no fallback from it.
+
+A directory that holds checkpoints never turns into a fresh start, and a checkpoint that reads but
+does not fit the run is an error, not a reason to take an older one. A resume restores the weights,
+the optimizer, the LR and weight-decay schedules, the step and epoch counters, hook state (early
+stopping, best metric), the position in the epoch's sample order, and each rank's random-number
+state: the Python, NumPy and torch CPU generators, the rank's CUDA generator, the generators captured
+from the model and the preprocessor (for example `SAM2.rng`) and the masking counter. With an
+unchanged config and world size the resumed run continues the run that was interrupted
+(`training/rng_state.py` lists what is not covered: other processes, library draws whose timing
+differs between runs, nondeterministic kernels).
+
+A full resume is refused, with the changed settings named, when the run differs from the one that
+wrote the checkpoint in what fixes the data order, the model or the optimizer trajectory: seed,
+batch size, data selection and preprocessing, `models`, `tasks`, `optimizers`, `schedulers`,
+`parallelism.training`, the ZeRO stage and precision, the world size and the steps per epoch
+(`training/checkpoint_metadata.py`). Paths, logging, checkpoint cadence and communication tuning may
+change. To start a new run from saved weights under other settings, use
+`paths.pretrained_checkpointdir`: it loads the weights only and resets no counter or random stream of
+the new run. A checkpoint written before these states were saved still resumes, with a warning: its
+random streams start from the seed.
+
+**LSF job chains.** With `clusters.chain_jobs > 1` a training job that has a `periodic_checkpointer`
+hook is submitted as the first link of a chain: each link resumes from the run's own checkpoints, and
+the chain ends when the run writes `TRAINING_DONE`, when its links are used up, or when
+`chain_max_stalled_links` links in a row end without a newer checkpoint
+(`<outdir>/checkpoints/TRAINING_PROGRESS`). A link that ends in under `chain_min_runtime` seconds also
+stops the chain, except when it exited with code 75 and left a fresh `TRAINING_PREEMPTED` marker: a
+saved stop. `clusters.runlimit_warning_minutes` before its run limit a chained job gets SIGUSR2 (left
+out when that is more than half of the limit): the run saves at the next step boundary on which all
+ranks agree, writes `TRAINING_PREEMPTED` instead of `TRAINING_DONE`, and exits with code 75, which
+the chain reads as "resume me". The Janelia cluster files default to 24 h jobs in chains of up to 7.
+The chain smoke recipe keeps its own 3-link chain of 20 min jobs; the mini smoke, benchmark,
+profiling and evaluation recipes pin `chain_jobs: 1`.
 
 ## Hooks
 

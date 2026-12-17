@@ -10,6 +10,7 @@ defaults:
 experiment_name: profiling_h200_sam2_baseline_128x384x512
 
 clusters:
+  chain_jobs: 1 # one job, never a resubmit chain: a profiling or benchmark run is timed as it is
   batch_size: 16 # gpus_per_worker (8) * worker_nodes (2)
   worker_nodes: 2
 

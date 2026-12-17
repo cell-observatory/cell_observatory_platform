@@ -8,14 +8,12 @@ defaults:
 
 experiment_name: sam2_recipe_r1
 
-clusters:                     # 1 node x 8 B300 (janelia_b300: partition b300, 4 h limit, 12 cpus/GPU)
+clusters:                     # 1 node x 8 B300 (janelia_b300: partition b300, 12 cpus/GPU; 24 h jobs, hourly saves and the chain bound are its defaults)
   worker_nodes: 1
   gpus_per_worker: 8
   cpus_per_gpu: 12
   mem_per_cpu: 16000
-  timelimit: 04:00
-  chain_jobs: 3               # upper bound on chained 4 h jobs (cluster/chain_lib.sh); Stage-1 configs raise it
-  batch_size: 64              # 8 per GPU: 237 GiB (86 %) at 1.68 s/step, 4.77 samples/s/GPU (bs 7: 209 GiB, 4.38)
+  batch_size: 64             # 8 per GPU: 237 GiB (86 %) at 1.68 s/step, 4.77 samples/s/GPU (bs 7: 209 GiB, 4.38)
 
 datasets:
   # The recipe's shape. The bring-up base leaves train_shape at 128^3; without these two lines every config inheriting

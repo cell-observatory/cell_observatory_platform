@@ -14,7 +14,8 @@ trainer_loop:
   # checkpoint cadence (pick one; both null -> every epoch)
   checkpoint_save_period: null # in optimizer steps
   checkpoint_every_n_epochs: 1 # epoch-mode convenience (resolved to steps)
-  # Wall-clock cadence is set ON THE HOOK, independent of the above:
+  # Wall-clock cadence is independent of the above: clusters.checkpoint_time_interval (1h on the
+  # Janelia clusters) unless the hook sets its own:
   #   hooks.hooks_list: - name: periodic_checkpointer
-  #                       time_interval: 3h30m   # (job time limit - startup - save time)
+  #                       time_interval: 30m   # null turns wall-clock saves off
   with_perf_metrics: false # tps/tflops/MFU + fwd/bwd/step cuda timings (per-step sync when enabled)

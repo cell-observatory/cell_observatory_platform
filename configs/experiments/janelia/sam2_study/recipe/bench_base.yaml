@@ -8,6 +8,10 @@ defaults:
 experiment_name: sam2_bench
 wandb_project: sam2_study_bench
 
+clusters:
+  chain_jobs: 1               # a probe is one job: it is never resubmitted, also not the leaves that checkpoint (C1_resume_*)
+  timelimit: "04:00"          # as before the cluster default became 24 h
+
 datasets:
   max_rows: 16384             # >= 60 steps x 32/GPU x 8 GPUs; cube rows are cheap
   timepoint_list: [0]         # one frame per tile -> rows span many tiles
