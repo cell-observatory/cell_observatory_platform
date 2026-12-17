@@ -3,7 +3,6 @@ ones, and a bounded resubmit-until-done chain. Checked on the cluster files and 
 recipes as Hydra composes them. Smoke, performance and evaluation recipes keep their own short
 limits and do not chain."""
 
-import re
 from pathlib import Path
 
 import pytest
@@ -172,15 +171,15 @@ def test_performance_probes_stay_single_4_hour_jobs_without_checkpoints(name):
 
 
 def test_profiling_and_benchmark_recipes_pin_a_single_job():
-    """They are timed as one job. Read as text, not composed: every one that sets cluster values
-    of its own pins chain_jobs there, and the others inherit from one that does."""
+    """Read YAML without composing: recipes with their own cluster values pin chain_jobs;
+    the others inherit from a recipe that does."""
     profiling = REPO / "configs" / "experiments" / "janelia" / "legacy" / "profiling"
-    recipes = [p for p in sorted(profiling.rglob("*.yaml")) if re.search(r"^clusters:", p.read_text(), re.M)]
+    recipes = sorted(profiling.rglob("*.yaml"))
     recipes.append(REPO / "configs" / "benchmarks" / "janelia" / "benchmark_training_base_4d.yaml")
-    assert len(recipes) > 30  # the search finds them
-    # the top-level clusters block holds a line "  chain_jobs: 1"
-    pinned = re.compile(r"^clusters:[^\n]*\n(?:(?:[ \t]+[^\n]*|[ \t]*)\n)*?  chain_jobs: 1\b", re.M)
-    assert [str(p.relative_to(REPO)) for p in recipes if not pinned.search(p.read_text())] == []
+    configs = {path: OmegaConf.load(path) for path in recipes}
+    clusters = {path: cfg.clusters for path, cfg in configs.items() if "clusters" in cfg}
+    assert len(clusters) > 30  # the search finds them
+    assert [str(path.relative_to(REPO)) for path, cfg in clusters.items() if cfg.get("chain_jobs") != 1] == []
 
 
 def test_evaluation_recipe_neither_chains_nor_checkpoints():
