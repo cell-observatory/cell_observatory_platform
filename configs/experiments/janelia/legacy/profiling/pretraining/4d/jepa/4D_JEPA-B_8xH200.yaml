@@ -54,6 +54,7 @@ seed: 42
 # --------------------------------------------------------------------------------
 
 clusters:
+  chain_jobs: 1 # one job, never a resubmit chain: a profiling or benchmark run is timed as it is
   batch_size: 224  # (28 per h200) total batch size
   worker_nodes: 1 # number of worker nodes
   gpus_per_worker: 8 # number of gpus per worker node

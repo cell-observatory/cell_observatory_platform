@@ -23,6 +23,8 @@ checkpoint_manager:
   use_custom_state_dict_filter: true
   load_optimizer: true
   save_period: 1 # save every n epochs
-# Wall-clock cadence (e.g. a hard 4h job limit) is set on the hook, independent of save_period:
+  keep_latest_k: 3 # usable versions of the save tag kept on disk: <tag> and the <tag>.step-<N> it replaced
+# Wall-clock cadence is independent of save_period: clusters.checkpoint_time_interval (1h on the
+# Janelia clusters) unless the hook sets its own:
 #   hooks.hooks_list: - name: periodic_checkpointer
-#                       time_interval: 3h30m   # (job time limit - startup - save time)
+#                       time_interval: 30m   # null turns wall-clock saves off

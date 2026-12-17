@@ -147,7 +147,10 @@ def write_metadata_json(path: Union[str, Path], metadata: Dict[str, Any]) -> Non
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     payload = json.dumps(metadata, indent=2, default=str)
-    tmp.write_text(payload, encoding="utf-8")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(payload)
+        f.flush()
+        os.fsync(f.fileno())  # part of a checkpoint: on disk before it is renamed into place
     os.replace(tmp, path)
 
 
@@ -215,3 +218,173 @@ def read_metadata_json(
 
 def metadata_path_for_tag(checkpoint_root: Union[str, Path], tag: str) -> Path:
     return Path(checkpoint_root) / tag / CHECKPOINT_META_FILENAME
+
+
+# ------------------------------------------------------------- resume contract --
+# Config values that fix the data order, the batches, the model and the optimizer and
+# scheduler trajectory, as dotted paths into the resolved config. A full resume needs
+# them unchanged. Left out on purpose: where things are read from and written to, logging,
+# checkpoint and validation cadence, and communication and memory tuning.
+RESUME_CONTRACT_CONFIG_KEYS = (
+    "backend",
+    "seed",
+    "quantization",
+    "dataset_dtype",
+    "storage_dtype",
+    "dataset_layout_order",
+    "clusters.batch_size",
+    "clusters.batch_size_per_gpu",
+    # which rows the query returns, and how they are split and batched
+    "datasets.databases",
+    "datasets.max_rows",
+    "datasets.row_sample_seed",
+    "datasets.max_rois",
+    "datasets.max_tiles",
+    "datasets.max_hypercubes",
+    "datasets.hpf_list",
+    "datasets.roi_ids",
+    "datasets.tile_list",
+    "datasets.timepoint_list",
+    "datasets.synthetic_only",
+    "datasets.has_annotations",
+    "datasets.cdf_threshold",
+    "datasets.cdf_target",
+    "datasets.split",
+    "datasets.last_batch_policy",
+    # what a sample is
+    "datasets.input_shape",
+    "datasets.patch_shape",
+    "datasets.mask_channel_idx",
+    "datasets.array_subpath",
+    "datasets.selected_channel_localizations",
+    "datasets.masking",
+    "datasets.transforms",
+    "datasets.preprocessor",
+    # the model that is trained: layers and widths, dropout and masking rates, losses.
+    # A change that keeps every tensor shape (a dropout rate, an activation) loads without
+    # complaint, so only this comparison can refuse it.
+    "tasks",
+    "models",
+    # how the ranks share the model, and at which precision (parallelism.comm is tuning)
+    "parallelism.training",
+    "parallelism.quantize",
+    "deepspeed.zero_optimization.stage",
+    "deepspeed.zero_optimization.zero_quantized_weights",
+    "deepspeed.zero_optimization.zero_quantized_gradients",
+    "deepspeed.zero_optimization.zero_hpz_partition_size",
+    "deepspeed.fp16",
+    "deepspeed.bf16",
+    "deepspeed.gradient_clipping",
+    "deepspeed.gradient_accumulation_steps",
+    "deepspeed.train_batch_size",
+    "trainer_loop.iteration_mode",
+    "trainer_loop.max_steps",
+    "optimizers",
+    "schedulers",
+)
+# Under those, not these: where the data is read from and how, which a resumed run may change.
+_CONTRACT_SKIPPED_NAMES = frozenset(
+    {"verbose", "diagnostic_verbose", "protocol", "statement_timeout_ms", "node_local_table_keys"}
+)
+_CONTRACT_SKIPPED_SUFFIXES = ("_path", "_dir", "_root")
+
+
+def _is_location(key: Any, value: Any) -> bool:
+    """A filesystem location by its name -- and not a rate that happens to end the same
+    way (``drop_path``, ``fuser_layer_drop_path``)."""
+    key = str(key)
+    return (
+        key.endswith(_CONTRACT_SKIPPED_SUFFIXES)
+        and not key.endswith("drop_path")
+        and not isinstance(value, (int, float))
+    )
+
+
+class ResumeContractError(RuntimeError):
+    """A full resume was asked for with settings the checkpoint cannot be continued under."""
+
+
+def _contract_config_values(config: Mapping[str, Any]) -> Dict[str, Any]:
+    """The contract keys a resolved config dict holds, flattened to dotted leaves."""
+    values: Dict[str, Any] = {}
+
+    def flatten(path: str, value: Any) -> None:
+        if isinstance(value, Mapping):
+            for k, v in value.items():
+                if k not in _CONTRACT_SKIPPED_NAMES and not _is_location(k, v):
+                    flatten(f"{path}.{k}", v)
+        elif isinstance(value, (list, tuple)):
+            values[f"{path}.#"] = len(value)
+            for i, v in enumerate(value):
+                flatten(f"{path}.{i}", v)
+        else:
+            values[path] = value
+
+    for key in RESUME_CONTRACT_CONFIG_KEYS:
+        node: Any = config
+        for part in key.split("."):
+            if not isinstance(node, Mapping) or part not in node:
+                break
+            node = node[part]
+        else:
+            flatten(key, node)
+    return values
+
+
+def build_resume_contract(
+    cfg: Union[DictConfig, Mapping[str, Any]],
+    world_size: int,
+    steps_per_epoch: int,
+    total_steps: Optional[int] = None,
+) -> Dict[str, Any]:
+    """What a full resume of this run must find unchanged; saved in the checkpoint sidecar."""
+    contract = _contract_config_values(_hydra_config_dict(cfg))
+    contract.update(world_size=int(world_size), steps_per_epoch=int(steps_per_epoch))
+    if total_steps is not None:
+        contract["total_steps"] = int(total_steps)
+    # through JSON, so it compares equal to the copy a sidecar returns
+    return json.loads(json.dumps(_sanitize_for_json(contract), default=str))
+
+
+def check_resume_contract(
+    metadata: Optional[Mapping[str, Any]],
+    current: Optional[Mapping[str, Any]],
+    checkpoint: Union[str, Path],
+) -> None:
+    """Raise :class:`ResumeContractError` when ``current`` differs from the checkpoint's contract.
+
+    A checkpoint written before the contract existed is compared on the config values of
+    its saved ``hydra_config``; its world size and step counts are unknown and not checked.
+    No ``current`` contract (a manager used without a trainer) checks nothing.
+    """
+    if current is None:
+        return
+    metadata = metadata or {}
+    saved = metadata.get("resume_contract")
+    # the config the checkpoint was saved with, read with today's list of keys
+    saved_config = _contract_config_values(metadata.get("hydra_config") or {})
+    if saved is None:
+        saved = saved_config
+        logger.warning(
+            "Checkpoint %s predates the resume contract: its world size and steps per epoch "
+            "cannot be compared with this run%s.",
+            checkpoint,
+            "" if saved else ", and it holds no config to compare either",
+        )
+        current = {k: v for k, v in current.items() if k in saved}
+    else:
+        # a contract saved before a key joined the list is completed from that config
+        saved = {**saved_config, **saved}
+    changed = [
+        f"{key}: checkpoint {saved.get(key, '<absent>')!r}, this run {current.get(key, '<absent>')!r}"
+        for key in sorted(set(saved) | set(current))
+        if saved.get(key, "<absent>") != current.get(key, "<absent>")
+    ]
+    if changed:
+        raise ResumeContractError(
+            f"Cannot resume from {checkpoint}: this run differs from the run that wrote it in\n  "
+            + "\n  ".join(changed)
+            + "\nA resumed run continues the saved data order, optimizer and schedules, which "
+            "these settings define, so it must keep them. To start a new run from the saved "
+            "weights only, set paths.pretrained_checkpointdir instead of resuming."
+        )

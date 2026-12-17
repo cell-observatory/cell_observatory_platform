@@ -1,5 +1,5 @@
 """Wall-clock checkpoint trigger: parse_duration, WallClockTrigger, the
-PeriodicCheckpointer.before_step wiring, and the DeepSpeed-path after_epoch /
+PeriodicCheckpointer.at_step_boundary wiring, and the DeepSpeed-path after_epoch /
 after_train save metadata and dedup. Pure-Python fakes, no Ray/GPU."""
 
 from types import SimpleNamespace
@@ -83,47 +83,47 @@ def _hook(backend, clock=None, interval=None):
     return hook
 
 
-def test_torch_before_step_probes_manager_every_step_without_timer():
+def test_torch_step_boundary_probes_manager_every_step_without_timer():
     hook = _hook("TORCHTITAN")
-    hook.before_step()
+    hook.at_step_boundary()
     hook.trainer.checkpoint_manager.save.assert_called_once_with(curr_step=7, force=False)
 
 
-def test_torch_before_step_forces_when_due():
+def test_torch_step_boundary_forces_when_due():
     clk = FakeClock()
     hook = _hook("TORCHTITAN", clock=clk, interval="10s")
     clk.t = 10
-    hook.before_step()
+    hook.at_step_boundary()
     hook.trainer.checkpoint_manager.save.assert_called_once_with(curr_step=7, force=True)
 
 
-def test_deepspeed_before_step_saves_only_when_due(monkeypatch):
+def test_deepspeed_step_boundary_saves_only_when_due(monkeypatch):
     clk = FakeClock()
     hook = _hook("DEEPSPEED", clock=clk, interval="10s")
     saved = []
     monkeypatch.setattr(hook, "_save", lambda epoch: saved.append(epoch))
-    hook.before_step()                  # t=0: not due
+    hook.at_step_boundary()             # t=0: not due
     assert saved == []
     clk.t = 10
-    hook.before_step()
+    hook.at_step_boundary()
     assert saved == [2]                 # in-progress epoch
 
 
-def test_deepspeed_before_step_dedups_same_iter(monkeypatch):
+def test_deepspeed_step_boundary_dedups_same_iter(monkeypatch):
     clk = FakeClock()
     hook = _hook("DEEPSPEED", clock=clk, interval="10s")
     hook._last_saved_iter = 7           # after_epoch just saved this iter
     saved = []
     monkeypatch.setattr(hook, "_save", lambda epoch: saved.append(epoch))
     clk.t = 10
-    hook.before_step()
+    hook.at_step_boundary()
     assert saved == []
 
 
-def test_deepspeed_without_timer_never_saves_in_before_step(monkeypatch):
+def test_deepspeed_without_timer_never_saves_at_step_boundary(monkeypatch):
     hook = _hook("DEEPSPEED")
     monkeypatch.setattr(hook, "_save", lambda epoch: pytest.fail("must not save"))
-    hook.before_step()
+    hook.at_step_boundary()
 
 
 # ------------------------------------------- PeriodicCheckpointer (DeepSpeed)

@@ -46,6 +46,8 @@ from cell_observatory_platform.training.helpers import (
     get_metric_full_name,
 )
 from cell_observatory_platform.training.hooks import HookBase
+from cell_observatory_platform.training.checkpoint_metadata import build_resume_contract
+from cell_observatory_platform.training.preemption import StopRequest, write_training_preempted
 from cell_observatory_platform.data.dataloaders import get_dataloader
 from cell_observatory_platform.training.loggers import EventRecorder, MetricsProcessor
 from cell_observatory_platform.training.optimizers import build_optimizers, get_optimizer
@@ -184,8 +186,18 @@ class BaseTrainer:
     Base class for iterative trainer with hooks.
     """
 
+    # Cooperative stop (training/preemption.py). `stop_request` is polled at each step
+    # boundary; `stop_requested` is the ranks' verdict at the current boundary;
+    # `preempted` says the loop was left on a request and not because training ended.
+    stop_request: Optional[StopRequest] = None
+    stop_requested = False
+    preempted = False
+
     def __init__(self, config: DictConfig) -> None:
         self.cfg = config
+        outdir = OmegaConf.select(config, "paths.outdir", default=None)
+        if outdir and str(config.get("job_type", "train")) == "train":
+            self.stop_request = StopRequest(outdir)
         # Pristine deep copy captured BEFORE any component construction mutates
         # the tree (e.g. Inferencer merges model output metadata into it).
         # Checkpoint metadata hashes/persists THIS copy so the recorded config
@@ -205,7 +217,16 @@ class BaseTrainer:
                 save_config(config)
 
         # intialize hooks
-        hooks = self._build_hooks(config.hooks.hooks_list, self.event_writers_list)
+        hooks = self._build_hooks(
+            config.hooks.hooks_list,
+            self.event_writers_list,
+            # only a training job checkpoints on the cluster's wall-clock cadence
+            checkpoint_time_interval=(
+                OmegaConf.select(config, "clusters.checkpoint_time_interval", default=None)
+                if str(config.get("job_type", "train")) == "train"
+                else None
+            ),
+        )
         self._hooks: List[HookBase] = []
         self.register_hooks(hooks)
 
@@ -220,11 +241,19 @@ class BaseTrainer:
         return writers
 
     @staticmethod
-    def _build_hooks(h_cfgs, event_writers):
+    def _build_hooks(h_cfgs, event_writers, checkpoint_time_interval=None):
         hooks = []
         for hc in h_cfgs:
             # inject writers into the PeriodicWriter hook
             overrides = {"writers": event_writers} if hc.name == "periodic_writer" else {}
+            # clusters.checkpoint_time_interval is the wall-clock cadence of a
+            # PeriodicCheckpointer whose config sets none (an explicit value wins; null = off)
+            if (
+                hc.name == "periodic_checkpointer"
+                and checkpoint_time_interval is not None
+                and "time_interval" not in hc
+            ):
+                overrides["time_interval"] = checkpoint_time_interval
             hooks.append(REGISTRY.build("hook", hc.name, hc, **overrides))
         return hooks
 
@@ -269,6 +298,41 @@ class BaseTrainer:
         # only reached when run() finished its budget (or an early-stop hook
         # ended it): the marker tells the LSF job chain not to resubmit
         write_training_done(self.cfg, iter=self._iter, epoch=self._epoch)
+
+    def at_step_boundary(self):
+        """
+        Between two optimizer steps: the batch of the next step is fetched, not yet
+        preprocessed. Only here does a checkpoint hold whole steps and nothing of the
+        next one, so a resumed run gets its random streams back here, the ranks agree
+        on a stop request here, and the checkpoint hooks save here.
+        """
+        self.event_recorder._iter = self._iter
+        # first boundary of a resumed run: continue the saved random streams, after
+        # everything the start-up drew (collective; a no-op from then on)
+        restore = getattr(getattr(self, "checkpoint_manager", None), "restore_rng_state", None)
+        if restore is not None:
+            restore()
+        stop_request = getattr(self, "stop_request", None)
+        self.stop_requested = stop_request is not None and stop_request.agreed()  # collective
+        for h in self._hooks:
+            h.at_step_boundary()
+        if self.stop_requested:
+            # saved above (PeriodicCheckpointer): leave the loop without the epoch's
+            # validation and after_epoch, which the resumed run does in full
+            self.stop_training = self.preempted = True
+
+    def preempt(self):
+        """
+        The run stopped on request, its state saved, before its budget was used up.
+        This is not after_train: nothing here may mark the run as complete, so the
+        marker written is TRAINING_PREEMPTED and a job chain resumes the run.
+        """
+        self.event_recorder._iter = self._iter
+        self.event_recorder._epoch = self._epoch
+        writers = getattr(self, "event_writers_list", None)
+        if writers is not None:
+            writers.close()  # what was written so far reaches the disk
+        write_training_preempted(self.cfg, iter=self._iter, epoch=self._epoch)
 
     def before_step(self):
         # maintain the invariant that 
@@ -584,8 +648,20 @@ class EpochBasedTrainer(ValidationLoopMixin, BaseTrainer):
             cfg.checkpoint.checkpoint_manager,
             model=model
         )
+        # A checkpoint keeps the random generators of the model and the preprocessor
+        # (training/rng_state.py), and a resume needs the settings below unchanged.
+        self.checkpoint_manager.rng_roots["preprocessor"] = self.preprocessor
+        self.checkpoint_manager.resume_contract = build_resume_contract(
+            self.pristine_cfg,
+            world_size=dp_degree,
+            steps_per_epoch=self.steps_per_epoch,
+            total_steps=self.steps_per_epoch * self._max_epochs,
+        )
 
-        if cfg.checkpoint.checkpoint_manager.pretrained_checkpointdir:
+        # The manager's choice, not the config's: a chained run sets both directories,
+        # and once its own checkpoint exists the manager resumes from it, below, after
+        # the engine is built (this load goes into the raw module).
+        if self.checkpoint_manager.pretrained_checkpointdir:
             _, _ = self.checkpoint_manager.load()
 
         if cfg.optimizations.with_model_summary:
@@ -707,6 +783,9 @@ class EpochBasedTrainer(ValidationLoopMixin, BaseTrainer):
         while self._epoch < self._max_epochs and not self.stop_training:
             self.run_epoch()
 
+        if self.preempted:
+            self.preempt()
+            return
         self.after_train()
 
     def run_epoch(self) -> None:
@@ -737,6 +816,12 @@ class EpochBasedTrainer(ValidationLoopMixin, BaseTrainer):
         end = time.perf_counter()
         for idx, data_sample in enumerate(train_dataloader):
             data_time = time.perf_counter() - end
+            # The batch is fetched and nothing of this step has drawn a random number.
+            # An epoch whose batches are used up never gets here: its validation and
+            # after_epoch run first, so no checkpoint holds a half-finished epoch end.
+            self.at_step_boundary()
+            if self.preempted:
+                return  # saved at this boundary; the resumed run fetches this batch again
             data_sample = self.preprocessor(data_sample=data_sample, data_time=data_time, idx=idx)
             # run one step with the fetched data sample
             self.run_step(idx, data_sample)
@@ -1133,8 +1218,19 @@ class TorchNativeTrainer(ValidationLoopMixin, BaseTrainer):
             states=extra_states,
             save_period=self.checkpoint_save_period,
         )
+        # A checkpoint keeps the random generators of the model and the preprocessor
+        # (training/rng_state.py), and a resume needs the settings below unchanged.
+        self.checkpoint_manager.rng_roots["preprocessor"] = self.preprocessor
+        self.checkpoint_manager.resume_contract = build_resume_contract(
+            self.pristine_cfg,
+            world_size=world_size,
+            steps_per_epoch=self.steps_per_epoch,
+            total_steps=self.total_steps,
+        )
 
-        if cfg.checkpoint.checkpoint_manager.pretrained_checkpointdir:
+        # the manager's choice, not the config's: a chained run sets both directories,
+        # and once its own checkpoint exists the manager resumes from it (resume_run)
+        if self.checkpoint_manager.pretrained_checkpointdir:
             # warm start: model weights only
             self.checkpoint_manager.load()
 
@@ -1176,6 +1272,9 @@ class TorchNativeTrainer(ValidationLoopMixin, BaseTrainer):
         while not self._done():
             self.run_epoch()
 
+        if self.preempted:
+            self.preempt()
+            return
         self.after_train()
 
     def run_epoch(self) -> None:
@@ -1218,6 +1317,12 @@ class TorchNativeTrainer(ValidationLoopMixin, BaseTrainer):
                 break
 
             data_time = time.perf_counter() - end
+            # The batch is fetched and nothing of this step has drawn a random number.
+            # An epoch whose batches are used up never gets here: its validation and
+            # after_epoch run first, so no checkpoint holds a half-finished epoch end.
+            self.at_step_boundary()
+            if self.preempted:
+                return  # saved at this boundary; the resumed run fetches this batch again
             microbatch = self.preprocessor(
                 data_sample=data_sample, data_time=data_time, idx=self._iter
             )

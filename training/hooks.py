@@ -102,6 +102,13 @@ class HookBase:
         """
         pass
 
+    def at_step_boundary(self):
+        """
+        Called between two iterations: the batch of the next one is fetched
+        but not yet preprocessed.
+        """
+        pass
+
     def before_step(self):
         """
         Called before each iteration.
@@ -782,12 +789,16 @@ class PeriodicCheckpointer(HookBase):
     Checkpointing on two independent cadences:
 
     * step/epoch cadence -- DeepSpeed: every ``save_period`` epochs (after_epoch);
-      torch-native: every ``checkpoint_save_period`` optimizer steps (probed in
-      before_step, gated inside DCPCheckpointManager); both: after the last epoch.
+      torch-native: every ``checkpoint_save_period`` optimizer steps (probed at
+      each step boundary, gated inside DCPCheckpointManager); both: after the last epoch.
     * wall-clock cadence (optional, ``time_interval``) -- a save at the first
       step boundary after each multiple of ``time_interval`` since trainer
-      construction. For clusters with a hard job time limit: set it to
-      (limit - startup - save duration). Accepts seconds or "3h30m" / "1:30:00".
+      construction. On a cluster it defaults to ``clusters.checkpoint_time_interval``.
+      Accepts seconds or "3h30m" / "1:30:00".
+
+    A stop request (training/preemption.py) is a third trigger: the trainer sets
+    ``stop_requested`` at the boundary where the ranks agreed on it, and this hook
+    saves there.
 
     A step is never saved twice; a wall-clock save does not shift the
     step/epoch cadence, and vice versa.
@@ -848,12 +859,14 @@ class PeriodicCheckpointer(HookBase):
         )
         self._last_saved_iter = self.trainer._iter
 
-    def before_step(self):
+    def at_step_boundary(self):
         """
-        Step-boundary saves. Runs at the START of step ``_iter``, i.e. after every
-        after_step hook of step ``_iter - 1`` (LR/WD schedulers already stepped, so
-        persisted state is self-consistent) and with ``_iter`` == number of
-        completed optimizer steps -- the same value after_epoch saves with.
+        Step-boundary saves. Runs between step ``_iter - 1`` and step ``_iter``: after
+        every after_step hook of step ``_iter - 1`` (LR/WD schedulers already stepped, so
+        persisted state is self-consistent), with ``_iter`` == number of completed
+        optimizer steps -- the same value after_epoch saves with -- and before the batch
+        of step ``_iter`` is preprocessed, so the saved random-number state holds no draw
+        of a step the resumed run repeats (in before_step it held that batch's draws).
         """
         due = self._clock is not None and self._clock.due()  # collective when set
         if due and is_main_process():
@@ -861,6 +874,8 @@ class PeriodicCheckpointer(HookBase):
                 f"[PeriodicCheckpointer] wall-clock trigger at iter {self.trainer._iter} "
                 f"({self._clock.elapsed() / 3600:.2f} h since trainer init)"
             )
+        # the ranks agreed on a stop request at this boundary: save before leaving
+        due = due or bool(getattr(self.trainer, "stop_requested", False))
         if self.backend == "DEEPSPEED":
             # no step cadence on this path (epochs only); wall clock only
             if due and self.trainer._iter != self._last_saved_iter:

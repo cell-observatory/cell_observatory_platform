@@ -8,6 +8,10 @@ defaults:
 experiment_name: sam2_bench_ds
 wandb_project: sam2_study_bench
 
+clusters:
+  chain_jobs: 1               # a probe is one job: it is never resubmitted
+  timelimit: "04:00"          # as before the cluster default became 24 h
+
 datasets:
   max_rows: 1600              # 200 steps x 8 (bs 1/GPU); leaves scale with batch_size
   timepoint_list: [0]

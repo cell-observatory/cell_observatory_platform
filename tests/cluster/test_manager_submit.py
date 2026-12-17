@@ -90,3 +90,80 @@ def test_command_line_overrides_reach_the_runner(config, monkeypatch, tmp_path):
     words = shlex.split(cmd)
     task = words[words.index("-t") + 1]
     assert task.endswith("--config-name tests clusters.batch_size=8 +experiment.tag=abc")
+
+
+# ------------------------------------------------------------------ job chains --
+WARNING = "-wa 'USR2' -wt '15'"
+
+
+def _chained(config, monkeypatch, tmp_path, **clusters):
+    """Submit an LSF job that asks for a chain of three 24 h jobs, with ``clusters`` changed.
+    Returns the bsub command, and the follower script when one was written."""
+    settings = dict(
+        launcher_type="lsf",
+        partition="gpu_b300",
+        worker_nodes=1,
+        cpus_per_worker=48,
+        gpus_per_worker=4,
+        batch_size=4,
+        multijob_submission=False,
+        chain_jobs=3,
+        chain_min_runtime=1200,
+        timelimit="24:00",
+        runlimit_warning_minutes=15,
+    )
+    settings.update(clusters)
+    cmd = _launch(config, monkeypatch, tmp_path, **settings)
+    follower = tmp_path / "out" / "chain_resubmit.sh"
+    return cmd, (follower.read_text() if follower.exists() else None)
+
+
+@pytest.mark.parametrize("timelimit", ["24:00", "00:30", 30])
+def test_chained_job_and_its_followers_are_warned_before_the_run_limit(config, monkeypatch, tmp_path, timelimit):
+    cmd, follower = _chained(config, monkeypatch, tmp_path, timelimit=timelimit)
+    assert f"-W {timelimit} " in cmd
+    assert WARNING in cmd
+    assert WARNING in follower  # every later link is submitted with the same warning
+
+
+@pytest.mark.parametrize(
+    "clusters",
+    [
+        {"timelimit": "00:20"},  # the chain smoke recipe: 15 min is more than half of its limit
+        {"timelimit": 20},  # the same limit, as YAML reads an unquoted 00:20
+        {"timelimit": "00:15"},
+        {"runlimit_warning_minutes": None},
+        {"chain_jobs": 1},  # a single job runs to its limit, as before
+    ],
+    ids=lambda c: "_".join(f"{k}={v}" for k, v in c.items()),
+)
+def test_short_and_single_jobs_get_no_run_limit_warning(config, monkeypatch, tmp_path, clusters):
+    cmd, _ = _chained(config, monkeypatch, tmp_path, **clusters)
+    assert "-wa 'USR2'" not in cmd and " -wt " not in cmd
+
+
+@pytest.mark.parametrize("clusters, stalled", [({}, 2), ({"chain_max_stalled_links": 4}, 4)])
+def test_chain_bounds_reach_the_first_job_and_its_followers(config, monkeypatch, tmp_path, clusters, stalled):
+    cmd, follower = _chained(config, monkeypatch, tmp_path, **clusters)
+    assert f'-env "all,CHAIN_REMAINING=2,CHAIN_MIN_RUNTIME=1200,CHAIN_MAX_STALLED_LINKS={stalled}"' in cmd
+    assert "paths.resume_checkpointdir=" in cmd  # every link resumes from the run's own checkpoints
+    assert "CHAIN_MIN_RUNTIME=${CHAIN_MIN_RUNTIME:-1200}" in follower
+    assert f"CHAIN_MAX_STALLED_LINKS=${{CHAIN_MAX_STALLED_LINKS:-{stalled}}}" in follower
+
+
+@pytest.mark.parametrize("change", ["evaluation", "tune", "no_checkpoint_hook"])
+def test_only_a_training_job_that_checkpoints_is_chained(config, monkeypatch, tmp_path, change):
+    """Any other job would start over in every link, and never write TRAINING_DONE."""
+    cfg = copy.deepcopy(config)
+    with open_dict(cfg):
+        if change == "evaluation":
+            cfg.job_type = "test"
+        elif change == "tune":
+            cfg.run_type = "tune"
+        else:
+            cfg.hooks.hooks_list = [h for h in cfg.hooks.hooks_list if h.name != "periodic_checkpointer"]
+    cmd, follower = _chained(cfg, monkeypatch, tmp_path)
+    assert '-env "all"' in cmd and "CHAIN_REMAINING" not in cmd
+    assert "resume_checkpointdir" not in cmd
+    assert "-wa 'USR2'" not in cmd
+    assert follower is None
