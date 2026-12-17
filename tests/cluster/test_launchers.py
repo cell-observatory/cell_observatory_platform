@@ -165,7 +165,8 @@ def _launch(fake_env, launcher, timeout=120, **env):
     }
     cmd = ["bash", str(CLUSTER / launcher)] + [x for kv in args.items() for x in kv]
     result = subprocess.run(
-        cmd, capture_output=True, text=True, timeout=timeout, env={**fake_env["env"], **env}, cwd=fake_env["tmp"]
+        cmd, capture_output=True, text=True, timeout=timeout, env={**fake_env["env"], **env}, cwd=fake_env["tmp"],
+        start_new_session=True,  # job-wide signal tests must never signal pytest's process group
     )
     calls_file = fake_env["fake_dir"] / "calls"
     calls = calls_file.read_text() if calls_file.exists() else ""

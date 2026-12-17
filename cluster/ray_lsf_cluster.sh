@@ -1,5 +1,32 @@
 #!/usr/bin/env bash
 
+# Latch warnings even before args/gates finish. chain_job_start consumes the
+# predecessor's markers, then publishes any warning already received here.
+CHAIN_WARNING_COUNT=0
+CHAIN_LINK_READY=0
+request_training_stop() {
+    CHAIN_WARNING_COUNT=$((CHAIN_WARNING_COUNT + 1))
+    if [ "$CHAIN_LINK_READY" = 1 ]; then
+        : > "$outdir/STOP_REQUESTED"
+    fi
+}
+trap request_training_stop USR2
+
+# A trapped USR2 interrupts Bash's wait without reaping the child. Retry that
+# wait, even if the child finishes during the trap, to collect its actual status.
+# In particular, 128+USR2 is not the driver's exit code or permission to clean up.
+wait_for_job_step() {
+    local pid=$1 rc warnings
+    while :; do
+        warnings=$CHAIN_WARNING_COUNT
+        if wait "$pid"; then return 0; else rc=$?; fi
+        if (( rc > 128 && CHAIN_WARNING_COUNT != warnings )); then
+            continue
+        fi
+        return "$rc"
+    done
+}
+
 # NCCL settings optimized for Ethernet without InfiniBand
 export NCCL_DEBUG=INFO
 export NCCL_IB_DISABLE=1
@@ -107,10 +134,19 @@ export RAY_PROMETHEUS_HOST="${head_node_ip}:9090"
 ############################## PER-NODE HELPERS
 #
 # Every helper that touches a remote node does so via
-#     blaunch -z "$host" "..."
+#     launch_on_node "$host" "..."
 # By centralising these here we guarantee the head and every worker get the
 # same recipe (DB staging, postgres start, ray bring-up, cleanup), so any
 # cluster-specific workaround only needs to be applied once.
+
+# Protect the local blaunch client AND the remote shell/Apptainer children from
+# LSF's job-wide warning. Ignoring USR2 survives exec; a caught no-op trap would
+# reset to the default (termination) in children. TERM/INT are left unchanged.
+launch_on_node() (
+    local host=$1 command=$2
+    trap '' USR2
+    exec blaunch -z "$host" "trap '' USR2; $command"
+)
 
 # stage_local_db_on_node <host>
 #   Sync the DB snapshot (cod_*_snapshot.tar.zst) to <host>'s scratch root and
@@ -120,14 +156,14 @@ stage_local_db_on_node() {
     local host=$1
 
     echo "Copying local database to $host"
-    blaunch -z "$host" "
+    launch_on_node "$host" "
         mkdir -p $pgdb_root $pgrun_dir $training_scratch $NODE_LOCAL_STORE_ROOT
         touch $db_starting
         rsync -avz --stats $database_sandbox $snapshot_tar
     "
 
     echo "Unpacking local database on $host"
-    blaunch -z "$host" "
+    launch_on_node "$host" "
         rm -rf $pgdata_dir
         zstd -dc $snapshot_tar | tar -xf - -C $pgdb_root pgdata
         test -f $pgdata_dir/PG_VERSION || { echo 'No pgdata/ in $database_sandbox: expected a cod_*_snapshot.tar.zst' >&2; exit 1; }
@@ -143,7 +179,7 @@ start_local_db_on_node() {
     local -n out_pid=$2
 
     echo "Starting local database on $host"
-    blaunch -z "$host" "
+    launch_on_node "$host" "
         apptainer instance stop $db_instance >/dev/null 2>&1 || true
         # Defensive scrub: if a previous job died before pg_ctl stop could
         # run, postmaster.pid will be left in pgdata and the next
@@ -179,7 +215,7 @@ stop_db_and_remove_scratch_on_node() {
     local host=$1
     local -n out_pids=$2
 
-    blaunch -z "$host" "
+    launch_on_node "$host" "
         for _ in \$(seq 60); do [ -e $db_starting ] || break; sleep 1; done  # see db_starting
         apptainer exec instance://$db_instance pg_ctl -D /var/lib/postgresql/data -m fast stop -w -t 30 \
             >/dev/null 2>&1 || true
@@ -199,7 +235,7 @@ wait_for_local_db_on_node() {
     local host_ip=$2
 
     echo "Waiting for local database on $host to be ready"
-    blaunch -z "$host" "
+    launch_on_node "$host" "
         for ((attempt=1; attempt<=60; attempt++)); do
             if apptainer exec instance://$db_instance pg_isready -h 127.0.0.1 -p $SUPABASE_LOCAL_PORT -U postgres -d postgres >/dev/null 2>&1; then
                 echo \"Local DB on $host ready (attempt \$attempt)\"
@@ -218,7 +254,7 @@ start_ray_head_on_node() {
     local host=$1
     local -n out_pid=$2
 
-    blaunch -z "$host" "
+    launch_on_node "$host" "
         apptainer exec --userns --nv \
             --bind $storage_server \
             --bind $workspace \
@@ -240,7 +276,7 @@ start_ray_worker_on_node() {
 
     echo "Starting worker on: $host"
     mkdir -p $outdir/ray_worker_$worker_id
-    blaunch -z "$host" "
+    launch_on_node "$host" "
         apptainer exec --userns --nv \
             --bind $storage_server \
             --bind $workspace \
@@ -258,7 +294,7 @@ start_ray_worker_on_node() {
 wait_for_ray_cluster() {
     local required=$1
 
-    blaunch -z "$head_node" "
+    launch_on_node "$head_node" "
         apptainer exec --userns --nv \
             --bind $storage_server \
             --bind $workspace \
@@ -272,9 +308,13 @@ wait_for_ray_cluster() {
 
 # run_user_task
 run_user_task() {
+    # This function runs in the background. Protect its exec chain (including a
+    # shell in $tasks); the Python driver installs its own USR2 handler, which
+    # overrides SIG_IGN. The parent wrapper retains request_training_stop.
+    trap '' USR2
     echo "Running user tasks"
     echo "$tasks"
-    apptainer exec --userns --nv \
+    exec apptainer exec --userns --nv \
         --bind $storage_server \
         --bind $workspace \
         --bind $bind \
@@ -305,7 +345,7 @@ cleanup_node() {
     local pidfile=$3
     local -n out_pids=$4
 
-    blaunch -z "$host" "
+    launch_on_node "$host" "
         pf=\"$tmpdir_bindsrc/$pidfile\"
         GRACE_SECONDS=60
         if [ -f \"\$pf\" ]; then
@@ -346,14 +386,14 @@ do_cleanup() {
         cleanup_node "$host" "$outdir/ray_worker_$i" "cleanup_${i}.pid" node_pids
         i=$((i+1))
     done
-    for pid in "${node_pids[@]}"; do wait "$pid" || true; done
+    for pid in "${node_pids[@]}"; do wait_for_job_step "$pid" || true; done
 
     node_pids=()
     stop_db_and_remove_scratch_on_node "$head_node" node_pids
     for host in "${workers[@]}"; do
         stop_db_and_remove_scratch_on_node "$host" node_pids
     done
-    for pid in "${node_pids[@]}"; do wait "$pid" || true; done
+    for pid in "${node_pids[@]}"; do wait_for_job_step "$pid" || true; done
 
     echo "Cleanup complete"
 
@@ -391,7 +431,7 @@ sleep 60
 # Fail fast if the postgres blaunch already died (e.g. apptainer instance
 # start couldn't satisfy a system bind path).
 if ! kill -0 "$db_head_bg_pid" 2>/dev/null; then
-    wait "$db_head_bg_pid"
+    wait_for_job_step "$db_head_bg_pid"
     db_rc=$?
     echo "Local DB step on $head_node exited early with code $db_rc; aborting" >&2
     do_cleanup
@@ -400,13 +440,16 @@ fi
 
 # Initial ray-up loop: cheap `ray status` from the orchestrator shell until
 # the head responds, before spinning up workers.
-check_headnode="apptainer exec --nv \
-    --bind $storage_server \
-    --bind $workspace \
-    --bind $bind \
-    --bind $outdir:$tmpdir \
-    $env ray status --address $head_node_ip:$port"
-if ! wait_for_head 600 "$head_bg_pid" $check_headnode; then
+check_headnode() (
+    trap '' USR2
+    exec apptainer exec --nv \
+        --bind $storage_server \
+        --bind $workspace \
+        --bind $bind \
+        --bind $outdir:$tmpdir \
+        $env ray status --address $head_node_ip:$port
+)
+if ! wait_for_head 600 "$head_bg_pid" check_headnode; then
     do_cleanup
     exit 1
 fi
@@ -452,7 +495,7 @@ db_check_ips=("$head_node_ip" "${worker_ips[@]}")
 for idx in "${!db_check_hosts[@]}"; do
     host=${db_check_hosts[$idx]}
     host_ip=${db_check_ips[$idx]}
-    ( wait_for_local_db_on_node "$host" "$host_ip" ) &
+    ( trap '' USR2; wait_for_local_db_on_node "$host" "$host_ip" ) &
     db_check_pids+=("$!:$host")
 done
 
@@ -460,7 +503,7 @@ db_failed=0
 for entry in "${db_check_pids[@]}"; do
     pid=${entry%%:*}
     host=${entry#*:}
-    if ! wait "$pid"; then
+    if ! wait_for_job_step "$pid"; then
         echo "Local DB readiness check failed on $host" >&2
         db_failed=1
     fi
@@ -471,7 +514,9 @@ if [ "$db_failed" -ne 0 ]; then
     exit 1
 fi
 
-run_user_task
+run_user_task &
+task_pid=$!
+wait_for_job_step "$task_pid"
 JOB_RC=$?   # the training task's exit status: propagated as the job's, recorded for the chain
 
 ############################## CLEANUP

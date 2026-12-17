@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Ignore the warning through exec into Ray; TERM/INT still run normal cleanup.
+trap '' USR2
 set -euo pipefail
 
 # NCCL settings optimized for Ethernet without InfiniBand
