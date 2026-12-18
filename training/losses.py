@@ -123,7 +123,9 @@ def get_loss_fn(loss):
     raise ValueError(f"Unknown loss configuration: {loss}")
 
 
-def L2_masked_loss(targets, predictions, num_patches, aux_loss_meta=None):
+def L2_masked_loss(targets, predictions, num_patches, aux_loss_meta=None, *, valid_elements=None):
+    if valid_elements is not None:
+        return _valid_element_loss(targets, predictions, valid_elements, "l2"), None
     if isinstance(targets, (list, tuple)) and isinstance(predictions, (list, tuple)):
         total_loss = 0.0
         for t, p in zip(targets, predictions):
@@ -155,7 +157,9 @@ def _per_patch_mean_sum(targets, predictions, kind: str):
     return total / torch.broadcast_shapes(t.shape, p.shape)[-1]
 
 
-def L1_masked_loss(targets, predictions, num_patches, aux_loss_meta=None):
+def L1_masked_loss(targets, predictions, num_patches, aux_loss_meta=None, *, valid_elements=None):
+    if valid_elements is not None:
+        return _valid_element_loss(targets, predictions, valid_elements, "l1"), None
     if isinstance(targets, (list, tuple)) and isinstance(predictions, (list, tuple)):
         total_loss = 0.0
         for t, p in zip(targets, predictions):
@@ -172,7 +176,9 @@ def L1_masked_loss(targets, predictions, num_patches, aux_loss_meta=None):
         )
 
 
-def smooth_L1_masked_loss(targets, predictions, num_patches, aux_loss_meta=None):
+def smooth_L1_masked_loss(targets, predictions, num_patches, aux_loss_meta=None, *, valid_elements=None):
+    if valid_elements is not None:
+        return _valid_element_loss(targets, predictions, valid_elements, "smooth_l1"), None
     if isinstance(targets, (list, tuple)) and isinstance(predictions, (list, tuple)):
         total_loss = 0.0
         for t, p in zip(targets, predictions):
@@ -185,6 +191,33 @@ def smooth_L1_masked_loss(targets, predictions, num_patches, aux_loss_meta=None)
             f"targets and predictions must both be tensors or both be lists of tensors; "
             f"got {type(targets)}, {type(predictions)}"
         )
+
+
+def _valid_element_loss(targets, predictions, valid_elements, kind):
+    """Mean over observed elements of each patch, then over observed patches.
+
+    This optional path leaves legacy reductions unchanged. Empty observations
+    contribute neither numerator nor denominator, and return differentiable zero.
+    """
+    if not isinstance(targets, torch.Tensor) or not isinstance(predictions, torch.Tensor):
+        raise TypeError("valid_elements requires tensor targets and predictions")
+    if not isinstance(valid_elements, torch.Tensor) or valid_elements.dtype != torch.bool:
+        raise TypeError("valid_elements must be a bool tensor")
+    if targets.shape != predictions.shape:
+        raise ValueError("validity loss requires matching target and prediction shapes")
+    valid = torch.broadcast_to(valid_elements.to(predictions.device), predictions.shape)
+    dtype = torch.result_type(targets, predictions)
+    target = targets.to(dtype).masked_fill(~valid, 0)
+    prediction = predictions.to(dtype).masked_fill(~valid, 0)
+    if kind == "l2":
+        error = (prediction - target).square()
+    elif kind == "l1":
+        error = (prediction - target).abs()
+    else:
+        error = F.smooth_l1_loss(prediction, target, reduction="none")
+    counts = valid.sum(dim=-1)
+    per_patch = error.sum(dim=-1) / counts.clamp_min(1)
+    return per_patch.sum() / (counts > 0).sum().clamp_min(1)
 
 
 class FourierLoss(torch.nn.Module):
