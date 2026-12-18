@@ -351,6 +351,16 @@ class MaskedEncoder(nn.Module):
     def get_encoder(self):
         return self.encoder
 
+    def resolved_architecture(self) -> dict:
+        """What was built, read back from the modules (not echoed from the config)."""
+        return {
+            "backbone": "vit",
+            "patch_embedding": type(self.patch_embedding).__name__,
+            "tokens_per_patch": int(self.tokens_per_patch),
+            "abs_sincos_enc": hasattr(self, "pos_embedding"),
+            "final_norm": type(self.norm).__name__,
+            **self.encoder.resolved_architecture(),
+        }
 
     @torch.jit.ignore
     def get_num_patches(self):
@@ -463,4 +473,5 @@ def BUILD(cfg: Mapping[str, Any]) -> MaskedEncoder:
     tolerates); CONFIGS logic stays inside MaskedEncoder.__init__.
     """
     model = MaskedEncoder(**_extract_model_encoder_kwargs(cfg))
+    logger.info(f"masked_vit resolved architecture: {model.resolved_architecture()}")
     return model

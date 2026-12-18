@@ -10,6 +10,7 @@ import torch.nn as nn
 from cell_observatory_platform.models.backbones.arch_config import (
     ENCODER_BLOCK_DEFAULTS,
     check_extra_kwargs,
+    summarize_transformer_stack,
 )
 from cell_observatory_platform.models.layers.activation import get_activation
 from cell_observatory_platform.models.layers.mlp import get_mlp
@@ -130,6 +131,9 @@ class Encoder(nn.Module):
         self.init_std = init_std
         self.out_layers = out_layers
 
+    def resolved_architecture(self) -> dict:
+        """What the built blocks are (not what the config asked for)."""
+        return summarize_transformer_stack(self)
 
     @torch.jit.ignore
     def get_num_layers(self):

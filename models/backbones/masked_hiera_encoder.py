@@ -3,15 +3,19 @@ Adapted from:
 https://github.com/facebookresearch/hiera/blob/main/hiera/hiera_mae.py
 """
 
+import logging
 import math
 from typing import Tuple, Optional, Union, List, Literal
 
 import torch
 import torch.nn as nn
 
+from cell_observatory_platform.models.backbones.arch_config import summarize_hiera
 from cell_observatory_platform.models.layers.norm import get_norm
 from cell_observatory_platform.models.backbones.hiera import Hiera
 from cell_observatory_platform.models.layers.patch_embeddings import calc_num_patches
+
+logger = logging.getLogger(__name__)
 
 
 class BlockFusionHeadND(nn.Module):
@@ -273,6 +277,16 @@ class MaskedHieraEncoder(nn.Module):
     def get_num_patches(self) -> int:
         return self.num_patches
 
+    def resolved_architecture(self) -> dict:
+        """What was built, read back from the modules (not echoed from the config)."""
+        return {
+            "backbone": "hiera",
+            "channel_proj_type": self.channel_proj_type,
+            "multiscale_level_indices": list(self.multiscale_level_indices),
+            "final_norm": type(self.encoder_norm).__name__,
+            **summarize_hiera(self.encoder),
+        }
+
     def forward_features(self, x: torch.Tensor):
         """Backbone-wrapper contract: SAMBackbone / MaskDinoBackbone /
         Mask2FormerBackbone all call ``backbone.forward_features(tensor)`` on
@@ -368,4 +382,6 @@ from cell_observatory_platform.utils.registry import REGISTRY
 def BUILD(cfg) -> "MaskedHieraEncoder":
     ignore = {"_target_", "BUILD", "name"}
     kwargs = {k: v for k, v in cfg.items() if k not in ignore}
-    return MaskedHieraEncoder(**kwargs)
+    model = MaskedHieraEncoder(**kwargs)
+    logger.info(f"masked_hiera resolved architecture: {model.resolved_architecture()}")
+    return model
