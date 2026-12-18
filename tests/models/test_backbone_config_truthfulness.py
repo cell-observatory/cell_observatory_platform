@@ -233,8 +233,19 @@ def test_masked_vit_build_forwards_block_options():
     _assert_block_options_built(model.encoder.transformer_blocks[0])
 
 
+@pytest.mark.parametrize("build", [_mae_hiera, _jepa_hiera], ids=["mae", "jepa"])
+def test_hiera_rejects_vit_block_options(build):
+    with pytest.raises(ValueError, match="ViT encoder block options"):
+        build(qk_norm=True)
 
 
+def test_deformable_attention_without_rope_rejects_projection_options():
+    from cell_observatory_platform.models.backbones.encoder import Encoder
+    with pytest.raises(ValueError, match="DeformableAttention"):
+        Encoder(
+            embed_dim=16, depth=1, num_heads=2, input_fmt="ZYXC", input_shape=(16, 16, 16, 1),
+            patch_shape=(4, 4, 4, None), rope_pos_enc=False, use_deformable_attn=True, qk_norm=True,
+        )
 
 
 # --------------------------------------------------------------------------
@@ -266,14 +277,43 @@ FACTORIES = {
 }
 
 
+@pytest.mark.parametrize("factory", sorted(FACTORIES))
+def test_unknown_config_key_raises_with_suggestion(factory):
+    build, cfg = FACTORIES[factory]
+    with pytest.raises(ValueError, match=r"'qk_nrom' \(did you mean 'qk_norm'\?\)"):
+        build(cfg(qk_nrom=True))
 
 
+@pytest.mark.parametrize("factory", ["mae", "jepa"])
+def test_legacy_meta_arch_keys_still_build(factory, caplog):
+    build, cfg = FACTORIES[factory]
+    with caplog.at_level("INFO"):
+        build(cfg(rope_mixed=False, out_layers=None, hiera_checkpoint_first_n_blocks=0))
+    assert "ignoring rope_mixed=False" in caplog.text
 
 
+@pytest.mark.parametrize("factory, key, value, match", [
+    # rope_mixed predates rope_type: true with axial RoPE trained axial RoPE
+    ("mae", "rope_mixed", True, "rope_mixed=True has no effect"),
+    ("jepa", "rope_mixed", True, "rope_mixed=True has no effect"),
+    ("masked_vit", "rope_mixed", True, "rope_mixed=True has no effect"),
+    ("mae", "out_layers", [0, 1], "out_layers is not used"),
+    ("jepa", "hiera_checkpoint_first_n_blocks", 2, "not implemented"),
+    ("masked_vit", "weight_init_type", "vjepa", "weight_init_type='vjepa' disagrees"),
+])
+def test_legacy_key_claiming_behaviour_raises(factory, key, value, match):
+    build, cfg = FACTORIES[factory]
+    with pytest.raises(ValueError, match=match):
+        build(cfg(**{key: value}))
 
 
+def test_rope_mixed_true_is_accepted_with_mixed_rope():
+    _build_jepa(_jepa_cfg(abs_sincos_enc=False, rope_pos_enc=True, rope_type="mixed", rope_mixed=True))
 
 
+def test_masked_encoder_checks_factory_metadata():
+    with pytest.raises(ValueError, match="channels=3 disagrees"):
+        me_mod.MaskedEncoder(**{k: v for k, v in MASKED_VIT_CFG.items() if k != "name"}, channels=3)
 
 
 # --------------------------------------------------------------------------
