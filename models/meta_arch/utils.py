@@ -24,6 +24,23 @@ from typing import Any, Optional, Sequence
 
 import torch
 from omegaconf import DictConfig
+from cell_observatory_platform.models.layers.validity import input_validity
+
+
+def pretrain_validity(model, inputs, meta):
+    """Optional full-grid observation masks for the existing flat ViT losses."""
+    valid = meta.get("valid_tokens")
+    present = meta.get("channel_present")
+    if valid is None and present is None:
+        return None, None
+    if model.backbone_type != "vit":
+        raise NotImplementedError("valid_tokens/channel_present are not supported by Hiera")
+    if getattr(model, "with_auxiliary_loss", False):
+        raise NotImplementedError("valid_tokens/channel_present are not supported by auxiliary Fourier loss")
+    from cell_observatory_platform.training.losses import L1_masked_loss, L2_masked_loss, smooth_L1_masked_loss
+    if model.loss_fn not in (L1_masked_loss, L2_masked_loss, smooth_L1_masked_loss):
+        raise NotImplementedError("observation validity requires an L1, L2 or smooth-L1 masked loss")
+    return input_validity(inputs, model.get_num_patches(), valid, present)
 
 
 def output_metadata(**entries: dict) -> DictConfig:
@@ -267,12 +284,18 @@ def reduce_queries_to_semantic_map(
 def extract_token_features(encoder, model, data_sample: dict) -> dict:
     """Full-context encode -> flat ``[B, N, C]`` token features per level."""
     inputs = data_sample["data_tensor"]
-    spatial_kwargs = data_sample.get("metainfo", {}).get("spatial_kwargs")
+    meta = data_sample.get("metainfo", {})
+    spatial_kwargs = meta.get("spatial_kwargs")
+    validity = {name: meta[name] for name in ("valid_tokens", "channel_present") if meta.get(name) is not None}
 
     if model.backbone_type == "vit":
         # ViT MaskedEncoder(masks=None) returns all tokens as a [B, N, C] sequence.
-        x, _ = encoder(inputs, masks=None, spatial_kwargs=spatial_kwargs)
+        x, _ = encoder(inputs, masks=None, spatial_kwargs=spatial_kwargs,
+                       channel_ids=model._channel_ids(meta), return_patches=False, **validity)
         return {"features": x}
+
+    if validity:
+        raise NotImplementedError("valid_tokens/channel_present are not supported by Hiera")
 
     # Hiera: fusion asserts return_windowed=True; equalization (multiscale) returns a
     # list of per-level windowed tensors. Flatten each [B, M, *O, C] -> [B, N, C].

@@ -4,6 +4,7 @@ import logging
 from typing import Any, Dict, Literal, List, Mapping, Optional, Tuple, Union
 
 import torch
+from cell_observatory_platform.models.layers.validity import gather_validity
 import torch.nn as nn
 from omegaconf import DictConfig
 
@@ -563,6 +564,8 @@ class MaskedAutoEncoder(nn.Module):
         if getattr(self, "patch_embed_type", "joint") != "channel_adaptive":
             return None
         ids = (meta or {}).get("channel_ids")
+        if not self.masked_encoder.patch_embedding.use_channel_embed:
+            return ids
         if ids is None:
             raise ValueError(
                 "patch_embed_type=channel_adaptive needs metainfo['channel_ids'] "
@@ -613,6 +616,8 @@ class MaskedAutoEncoder(nn.Module):
 
     def forward(self, data_sample: dict):
         inputs, meta = data_sample["data_tensor"], data_sample["metainfo"]
+        if self.backbone_type != "vit" and (meta.get("valid_tokens") is not None or meta.get("channel_present") is not None):
+            raise NotImplementedError("valid_tokens/channel_present are not supported by Hiera")
         if self.backbone_type == "vit":
             return self._forward_vit(inputs, meta)
         elif self.backbone_type == "hiera":
@@ -624,10 +629,12 @@ class MaskedAutoEncoder(nn.Module):
         masks, spatial_kwargs = meta["masks"][0], meta.get("spatial_kwargs", None)
         context_masks, patches_used = meta["context_masks"][0], meta["patches_used"][0]
         target_masks, original_patch_indices = meta["target_masks"][0], meta["original_patch_indices"][0]
+        valid, present = mo.pretrain_validity(self, inputs, meta)
 
         x, patches = self.masked_encoder(
             inputs, masks=context_masks, spatial_kwargs=spatial_kwargs,
             channel_ids=self._channel_ids(meta),
+            valid_tokens=valid, channel_present=present,
         )
 
         if patches_used is not None:
@@ -645,9 +652,11 @@ class MaskedAutoEncoder(nn.Module):
             patches_used=patches_used,
             spatial_kwargs=spatial_kwargs,
             output_masks=None if self.with_auxiliary_loss else target_idx_in_patches_used,
+            valid_tokens=valid,
         )
 
-        if patches.dim() == 4:
+        channel_major = patches.dim() == 4
+        if channel_major:
             # channel-adaptive embed: [B, N, C, P] -> one C * P pixel row per patch
             patches = patches.flatten(2)
         targets = apply_masks(patches, masks=target_masks)
@@ -664,7 +673,17 @@ class MaskedAutoEncoder(nn.Module):
         else:
             aux_loss_meta = None
 
-        loss, aux_losses = self.loss_fn(targets, predictions, masks.sum(), aux_loss_meta)
+        validity_kwargs = {}
+        if valid is not None:
+            target_valid = gather_validity(valid, target_masks)
+            elements = target_valid.unsqueeze(-1).expand_as(targets)
+            if present is not None:
+                pixels_per_channel = targets.shape[-1] // inputs.shape[-1]
+                channel_elements = (present.repeat_interleave(pixels_per_channel, dim=-1)
+                                    if channel_major else present.repeat(1, pixels_per_channel))
+                elements = elements & channel_elements[:, None, :]
+            validity_kwargs["valid_elements"] = elements
+        loss, aux_losses = self.loss_fn(targets, predictions, masks.sum(), aux_loss_meta, **validity_kwargs)
         loss_dict = {"step_loss": loss, **(aux_losses or {})}
         return loss_dict, predictions
 

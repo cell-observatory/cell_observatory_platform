@@ -5,6 +5,7 @@ from copy import deepcopy
 from typing import Any, Dict, Literal, Mapping, Optional, Union, List
 
 import torch
+from cell_observatory_platform.models.layers.validity import gather_validity
 import torch.nn as nn
 
 # NOTE: deepspeed is imported lazily inside ema_update() — a module-scope import
@@ -560,6 +561,8 @@ class JEPA(nn.Module):
         if getattr(self, "patch_embed_type", "joint") != "channel_adaptive":
             return None
         ids = (meta or {}).get("channel_ids")
+        if not self.input_encoder.patch_embedding.use_channel_embed:
+            return ids
         if ids is None:
             raise ValueError(
                 "patch_embed_type=channel_adaptive needs metainfo['channel_ids'] "
@@ -591,6 +594,8 @@ class JEPA(nn.Module):
 
     def forward(self, data_sample: dict):
         inputs, meta = data_sample["data_tensor"], data_sample["metainfo"]
+        if self.backbone_type != "vit" and (meta.get("valid_tokens") is not None or meta.get("channel_present") is not None):
+            raise NotImplementedError("valid_tokens/channel_present are not supported by Hiera")
         if self.backbone_type == "vit":
             return self._forward_vit(inputs, meta)
         elif self.backbone_type == "hiera":
@@ -617,6 +622,7 @@ class JEPA(nn.Module):
         masks, spatial_kwargs = meta["masks"][0], meta.get("spatial_kwargs", None)
         context_masks, patches_used = meta["context_masks"][0], meta["patches_used"][0]
         target_masks, original_patch_indices = meta["target_masks"][0], meta["original_patch_indices"][0]
+        valid, present = mo.pretrain_validity(self, inputs, meta)
 
         channel_ids = self._channel_ids(meta)
         if patches_used is not None:
@@ -629,6 +635,7 @@ class JEPA(nn.Module):
         embedding, _ = self.input_encoder(
             inputs, masks=context_masks, spatial_kwargs=spatial_kwargs,
             channel_ids=channel_ids, return_patches=False,
+            valid_tokens=valid, channel_present=present,
         )
         # per-token norm + output projection run on the target rows only
         predictions = self.target_predictor(
@@ -638,15 +645,18 @@ class JEPA(nn.Module):
             patches_used=patches_used,
             spatial_kwargs=spatial_kwargs,
             output_masks=target_idx_in_patches_used,
+            valid_tokens=valid,
         )
 
         with torch.no_grad():
             targets, _ = self.target_encoder(
                 inputs, spatial_kwargs=spatial_kwargs, channel_ids=channel_ids, return_patches=False,
+                valid_tokens=valid, channel_present=present,
             )
 
         targets = apply_masks(targets, masks=target_masks)
-        loss, aux_losses = self.loss_fn(targets, predictions, masks.sum())
+        validity_kwargs = {} if valid is None else {"valid_elements": gather_validity(valid, target_masks).unsqueeze(-1)}
+        loss, aux_losses = self.loss_fn(targets, predictions, masks.sum(), **validity_kwargs)
 
         loss_dict = {"step_loss": loss, **(aux_losses or {})}
         return loss_dict, predictions
