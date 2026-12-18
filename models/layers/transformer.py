@@ -16,6 +16,7 @@ from cell_observatory_platform.models.layers.attention import (
 )
 from cell_observatory_platform.models.layers.utils import cat_keep_shapes, uncat_with_shapes
 from cell_observatory_platform.models.layers.positional_encoding import _maybe_index_rope
+from cell_observatory_platform.models.layers.validity import token_validity, zero_invalid_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -131,16 +132,21 @@ class Transformer(nn.Module):
 
         self.sample_drop_ratio = sample_drop_ratio
 
-    def _forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None):
+    def _forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None, valid_tokens=None):
+        valid_tokens = token_validity(valid_tokens, x.shape[0], x.shape[1], x.device)
+        if valid_tokens is not None and self.with_deformable_attn:
+            raise NotImplementedError("valid_tokens is not supported by deformable attention")
+        x = zero_invalid_tokens(x, valid_tokens)
         ln1 = self.norm1(x)
-        att = self.att(ln1, masks=masks, pos_enc=pos_enc, spatial_kwargs=spatial_kwargs)
+        validity_kwargs = {} if valid_tokens is None else {"valid_tokens": valid_tokens}
+        att = self.att(ln1, masks=masks, pos_enc=pos_enc, spatial_kwargs=spatial_kwargs, **validity_kwargs)
         p1 = x + self.ls1(self.drop_path1(att))
 
         ffn = self.norm2(p1)
         ffn = self.mlp(ffn)
 
         p2 = p1 + self.ls2(self.drop_path2(ffn))
-        return p2
+        return zero_invalid_tokens(p2, valid_tokens)
 
     def _forward_list(self, x_list: List[Tensor], masks=None, pos_enc=None, spatial_kwargs=None) -> List[Tensor]:
         if masks is None:
@@ -242,10 +248,21 @@ class Transformer(nn.Module):
 
         return x_ffn
 
-    def forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None):
+    def forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None, valid_tokens=None):
         if isinstance(x, Tensor):
-            return self._forward(x, masks=masks, pos_enc=pos_enc, spatial_kwargs=spatial_kwargs)
+            return self._forward(x, masks=masks, pos_enc=pos_enc, spatial_kwargs=spatial_kwargs, valid_tokens=valid_tokens)
         elif isinstance(x, list):
+            if valid_tokens is not None:
+                if self.training and self.sample_drop_ratio > 0:
+                    raise NotImplementedError("valid_tokens with sampled list residuals is not supported")
+                if not isinstance(valid_tokens, list) or len(valid_tokens) != len(x):
+                    raise ValueError("valid_tokens must be a list matching the input list")
+                mask_list = [None] * len(x) if masks is None else masks
+                pos_list = [None] * len(x) if pos_enc is None else pos_enc
+                if len(mask_list) != len(x) or len(pos_list) != len(x):
+                    raise ValueError("mask and position lists must match the input list")
+                return [self._forward(xi, masks=mi, pos_enc=pi, spatial_kwargs=spatial_kwargs, valid_tokens=vi)
+                        for xi, mi, pi, vi in zip(x, mask_list, pos_list, valid_tokens)]
             return self._forward_list(x, masks=masks, pos_enc=pos_enc, spatial_kwargs=spatial_kwargs)
         else:
             raise ValueError(f"Unsupported input type: {type(x)}")
