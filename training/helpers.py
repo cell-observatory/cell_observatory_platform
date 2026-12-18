@@ -911,7 +911,9 @@ def _apply_ac_to_module(
         )
 
     if act_ckpt_mode == "full":
-        return ptd_checkpoint_wrapper(module, preserve_rng_state=False)
+        # Dropout, stochastic depth and sampled residual branches must replay
+        # the same random choices during backward recomputation.
+        return ptd_checkpoint_wrapper(module, preserve_rng_state=True)
 
     assert act_ckpt_mode == "selective", f"{act_ckpt_mode}"
 
@@ -1008,7 +1010,7 @@ def _apply_ac_to_module(
         return ptd_checkpoint_wrapper(
             module,
             context_fn=selective_checkpointing_context_fn,
-            preserve_rng_state=False,
+            preserve_rng_state=True,
         )
 
     elif use_layer_sac:
@@ -1017,7 +1019,7 @@ def _apply_ac_to_module(
         ptd_checkpoint_wrapper.__dict__.setdefault("_count", 0)
         ptd_checkpoint_wrapper._count += 1
         if not ac_freq or ptd_checkpoint_wrapper._count % ac_freq == 0:
-            return ptd_checkpoint_wrapper(module, preserve_rng_state=False)
+            return ptd_checkpoint_wrapper(module, preserve_rng_state=True)
         else:
             return module
         
