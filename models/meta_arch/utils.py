@@ -290,8 +290,10 @@ def extract_token_features(encoder, model, data_sample: dict) -> dict:
 
     if model.backbone_type == "vit":
         # ViT MaskedEncoder(masks=None) returns all tokens as a [B, N, C] sequence.
+        # Let the embedding validate IDs: single mode retains implicit 0..C-1
+        # inference IDs, while token embedding modes still require explicit IDs.
         x, _ = encoder(inputs, masks=None, spatial_kwargs=spatial_kwargs,
-                       channel_ids=model._channel_ids(meta), return_patches=False, **validity)
+                       channel_ids=meta.get("channel_ids"), return_patches=False, **validity)
         return {"features": x}
 
     if validity:

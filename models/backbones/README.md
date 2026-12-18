@@ -48,7 +48,7 @@ At the `MaskedEncoder` boundary, or in MAE/JEPA `data_sample["metainfo"]`, suppl
 | --- | --- | --- |
 | `valid_tokens` | `[B, N]`, boolean | True for observed patches on the **full original spatial/temporal patch grid**, before SSL token selection. |
 | `channel_present` | `[B, C]` or `[C]`, boolean | True for observed channels; `[C]` broadcasts across the batch. |
-| `channel_ids` | Existing channel-ID layout | Required when channel embeddings use IDs. Absent slots may use sentinel IDs; presence masking excludes them from lookup. |
+| `channel_ids` | Existing channel-ID layout | Required for token embedding modes and MAE/JEPA training with channel embeddings. Single-mode inference defaults to IDs `0..C-1`. Absent slots may use sentinel IDs; presence masking excludes them from lookup. |
 
 `masks`, `context_masks`, `target_masks` and `patches_used` keep their existing SSL
 selection meanings. They do not become validity masks. Inside an attention block,
@@ -69,7 +69,8 @@ patch. Missing all channels makes that sample's tokens invalid.
 MAE excludes absent channel pixels and invalid target patches from reconstruction
 loss. JEPA excludes invalid target representations. With explicit validity, L1,
 L2 and smooth-L1 average observed elements within each patch, then observed target
-patches. No observed targets yields differentiable zero, including when missing
+patches. FP16/BF16 inputs use FP32 loss arithmetic and return an FP32 scalar on
+this validity path. No observed targets yields differentiable zero, including when missing
 inputs contain NaNs. Omitting both masks preserves the legacy reduction path.
 Inference propagates the same validity and channel-ID metadata.
 

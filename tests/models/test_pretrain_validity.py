@@ -87,6 +87,27 @@ def test_all_observed_pretraining_matches_legacy_loss_and_inference(kind, embedd
 
 
 @pytest.mark.parametrize("kind", ["mae", "jepa"])
+def test_single_channel_embedding_inference_preserves_default_ids(kind):
+    model = _model(kind, "channel_adaptive", {
+        "channel_embed": "single", "channel_fusion": "attn_pool", "attn_pool_num_heads": 2,
+        "channel_vocab": {"localization": {"<unk>": 0}, "fluorophore": {"<unk>": 0}},
+    })
+    x = torch.randn(1, 4, 4, 4, 3)
+    encoder = model.masked_encoder if kind == "mae" else model.input_encoder
+    expected, _ = encoder(x, return_patches=False)
+    actual = model.inference_step({"data_tensor": x, "metainfo": {}})["features"]
+    torch.testing.assert_close(actual, expected)
+    explicit = model.inference_step({
+        "data_tensor": x, "metainfo": {"channel_ids": torch.arange(3)},
+    })["features"]
+    torch.testing.assert_close(actual, explicit)
+    changed = model.inference_step({
+        "data_tensor": x, "metainfo": {"channel_ids": torch.tensor([3, 4, 5])},
+    })["features"]
+    assert not torch.allclose(actual, changed)
+
+
+@pytest.mark.parametrize("kind", ["mae", "jepa"])
 def test_inference_propagates_channel_ids_presence_and_validity(kind):
     vocab = {"localization": {"<unk>": 0, "a": 1, "b": 2}, "fluorophore": {"<unk>": 0, "a": 1, "b": 2}}
     model = _model(kind, "channel_adaptive", {
@@ -104,6 +125,9 @@ def test_inference_propagates_channel_ids_presence_and_validity(kind):
     assert torch.count_nonzero(actual[~valid]) == 0
     meta["channel_ids"][0, 0] = torch.tensor([2, 2])
     assert not torch.allclose(model.inference_step({"data_tensor": x, "metainfo": meta})["features"], expected)
+    meta.pop("channel_ids")
+    with pytest.raises(ValueError, match="channel_ids"):
+        model.inference_step({"data_tensor": x, "metainfo": meta})
 
 
 @pytest.mark.parametrize("kind", ["mae", "jepa"])
