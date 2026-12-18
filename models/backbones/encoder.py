@@ -1,3 +1,4 @@
+import inspect
 import logging
 import sys
 from typing import Literal, Optional, Union
@@ -6,6 +7,10 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from cell_observatory_platform.models.backbones.arch_config import (
+    ENCODER_BLOCK_DEFAULTS,
+    check_extra_kwargs,
+)
 from cell_observatory_platform.models.layers.activation import get_activation
 from cell_observatory_platform.models.layers.mlp import get_mlp
 from cell_observatory_platform.models.layers.norm import get_norm
@@ -52,6 +57,21 @@ class Encoder(nn.Module):
     ):
         super().__init__()
 
+        check_extra_kwargs(
+            "Encoder", kwargs, inspect.signature(Encoder.__init__).parameters, tolerated={},
+        )
+        if use_deformable_attn and not rope_pos_enc:
+            # DeformableAttention (no RoPE) builds its own projections and takes
+            # none of these options (models/layers/transformer.py).
+            changed = {
+                k: v for k, v in dict(qkv_bias=qkv_bias, qk_norm=qk_norm, proj_bias=proj_bias).items()
+                if v != ENCODER_BLOCK_DEFAULTS[k]
+            }
+            if changed:
+                raise ValueError(
+                    f"Encoder: {sorted(changed)} are not implemented by DeformableAttention "
+                    "(use_deformable_attn=True, rope_pos_enc=False)."
+                )
 
         self.patch_shape = patch_shape
         self.depth = depth

@@ -8,6 +8,13 @@ import torch.nn as nn
 
 from cell_observatory_platform.models.layers.mlp import get_mlp
 from cell_observatory_platform.models.layers.norm import get_norm
+from cell_observatory_platform.models.backbones.arch_config import (
+    accepted,
+    check_extra_kwargs,
+    expect_equal,
+    inert,
+    legacy_rope_mixed,
+)
 from cell_observatory_platform.models.backbones.encoder import Encoder
 from cell_observatory_platform.models.layers.activation import get_activation
 from cell_observatory_platform.data.masking.mask_generator import apply_masks
@@ -133,6 +140,26 @@ class MaskedEncoder(nn.Module):
     ):
         super().__init__()
 
+        axis_to_value = dict(zip(input_fmt, input_shape))
+        check_extra_kwargs(
+            "MaskedEncoder", kwargs, inspect.signature(MaskedEncoder.__init__).parameters,
+            tolerated={
+                # factory metadata from MaskedAutoEncoder / JEPA
+                "channels": expect_equal("channels", axis_to_value["C"], "the C axis of input_shape"),
+                "use_deformable_attn": inert(
+                    "use_deformable_attn is not supported on the masked encoder (MaskedAutoEncoder "
+                    "rejects it; JEPA applies it to the predictor only)"
+                ),
+                "da_n_points": accepted,
+                "da_n_levels": accepted,
+                # legacy keys in configs/models/backbones/masked_encoder/*.yaml
+                "rope_mixed": legacy_rope_mixed(rope_pos_enc, rope_type),
+                "weight_init_type": expect_equal(
+                    "weight_init_type", "mae", "MaskedEncoder's only init (xavier-uniform, MAE style)",
+                    note="MaskedEncoder always uses the MAE init",
+                ),
+            },
+        )
 
         if model_template in CONFIGS.keys():
             config = CONFIGS[model_template]
@@ -406,16 +433,10 @@ class MaskedEncoder(nn.Module):
 
 
 def _extract_model_encoder_kwargs(cfg: Mapping[str, Any]) -> dict:
-    sig = inspect.signature(MaskedEncoder.__init__)
-    allowed = set(sig.parameters.keys()) - {"self"}
+    # Every config key reaches the constructor, which rejects the ones it does
+    # not implement (it used to drop them here without a word).
     ignore = {"_target_", "BUILD", "name"}
-
-    kwargs = {}
-    for k, v in cfg.items():
-        if k in ignore or k not in allowed:
-            continue
-        kwargs[k] = v
-    return kwargs
+    return {k: v for k, v in cfg.items() if k not in ignore}
 
 
 from cell_observatory_platform.utils.registry import REGISTRY
@@ -438,6 +459,8 @@ def BUILD(cfg: Mapping[str, Any]) -> MaskedEncoder:
         rope_pos_enc: true
         # etc.
 
-    Unknown keys are dropped; CONFIGS logic stays inside MaskedEncoder.__init__.
+    Unknown keys raise (MaskedEncoder.__init__ names the legacy keys it
+    tolerates); CONFIGS logic stays inside MaskedEncoder.__init__.
     """
-    return MaskedEncoder(**_extract_model_encoder_kwargs(cfg))
+    model = MaskedEncoder(**_extract_model_encoder_kwargs(cfg))
+    return model

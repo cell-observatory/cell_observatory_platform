@@ -14,7 +14,10 @@ from timm.layers.weight_init import trunc_normal_
 
 from cell_observatory_platform.models.layers.mlp import get_mlp
 from cell_observatory_platform.models.backbones.arch_config import (
+    check_encoder_block_options,
+    check_extra_kwargs,
     check_hiera_block_options,
+    legacy_meta_arch_keys,
 )
 from cell_observatory_platform.models.layers.norm import get_norm
 from cell_observatory_platform.training.losses import get_loss_fn
@@ -102,10 +105,15 @@ class JEPA(nn.Module):
     ):
         super().__init__()
 
+        check_extra_kwargs(
+            "JEPA", kwargs, inspect.signature(JEPA.__init__).parameters,
+            tolerated=legacy_meta_arch_keys(rope_pos_enc, rope_type),
+        )
         encoder_block_options = dict(
             qkv_bias=qkv_bias, qk_norm=qk_norm, proj_bias=proj_bias, ffn_bias=ffn_bias,
             layer_scale_init_values=layer_scale_init_values,
         )
+        check_encoder_block_options("JEPA", backbone_type, encoder_block_options)
         hiera_block_options = check_hiera_block_options(
             "JEPA", backbone_type, act_layer=hiera_act_layer, mlp_ratio=hiera_mlp_ratio,
         )
@@ -713,15 +721,10 @@ class JEPA(nn.Module):
 
 
 def _extract_model_kwargs(cfg: Mapping[str, Any]) -> dict:
-    sig = inspect.signature(JEPA.__init__)
-    allowed = set(sig.parameters.keys()) - {"self"}
+    # Every config key reaches the constructor, which rejects the ones it does
+    # not implement (it used to drop them here without a word).
     ignore = {"_target_", "BUILD", "name"}
-    kwargs = {}
-    for k in cfg.keys():
-        if k in ignore or k not in allowed:
-            continue
-        kwargs[k] = cfg[k]
-    return kwargs
+    return {k: cfg[k] for k in cfg.keys() if k not in ignore}
 
 
 from cell_observatory_platform.utils.registry import REGISTRY
