@@ -147,10 +147,10 @@ class Encoder(nn.Module):
     def get_head_dims(self):
         return self.embed_dim // self.num_heads
 
-    def forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None):
+    def forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None, valid_tokens=None):
         outs = []
         for i, t in enumerate(self.transformer_blocks):
-            x = t(x, masks=masks, pos_enc=pos_enc, spatial_kwargs=spatial_kwargs)
+            x = t(x, masks=masks, pos_enc=pos_enc, spatial_kwargs=spatial_kwargs, valid_tokens=valid_tokens)
             if self.out_layers is not None and i in self.out_layers:
                 outs.append(x)
 

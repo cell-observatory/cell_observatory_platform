@@ -3,6 +3,7 @@ import logging
 from typing import Optional, Literal
 
 import torch
+from cell_observatory_platform.models.layers.validity import input_validity, zero_invalid_tokens
 import torch.nn as nn
 
 from cell_observatory_platform.training.helpers import get_patch_sizes
@@ -670,9 +671,16 @@ class ChannelAdaptivePatchEmbedding(nn.Module):
         inputs: torch.Tensor,
         return_patches: bool = False,
         channel_ids: Optional[torch.Tensor] = None,
+        channel_present: Optional[torch.Tensor] = None,
+        valid_tokens: Optional[torch.Tensor] = None,
     ):
         patches, token_shape = self.patchify_per_channel(inputs)  # [B,N,C,P]
         B, N, C, P = patches.shape
+        valid, present = input_validity(inputs, N, valid_tokens, channel_present)
+        if valid is not None:
+            patches = patches.masked_fill(~valid[:, :, None, None], 0)
+        if present is not None:
+            patches = patches.masked_fill(~present[:, None, :, None], 0)
 
         if P != self.pixels_per_patch:
             raise RuntimeError(f"pixels_per_patch mismatch: got {P}, expected {self.pixels_per_patch}")
@@ -681,20 +689,45 @@ class ChannelAdaptivePatchEmbedding(nn.Module):
         tokens = self.proj(patches)
 
         # add channel embedding: [B,C,D] -> broadcast over N
+        if present is not None and channel_ids is not None:
+            # Absent slots may carry sentinel IDs; they must not participate in
+            # an embedding lookup. Observed slots retain normal range checks.
+            channel_ids = channel_ids.to(device=tokens.device)
+            token_ids = self.channel_embed_mode != "single"
+            if token_ids and channel_ids.shape == (C, 2):
+                channel_ids = channel_ids.unsqueeze(0).expand(B, -1, -1)
+            elif not token_ids and channel_ids.shape == (C,):
+                channel_ids = channel_ids.unsqueeze(0).expand(B, -1)
+            expected = (B, C, 2) if token_ids else (B, C)
+            if tuple(channel_ids.shape) == expected:
+                id_valid = present.unsqueeze(-1) if token_ids else present
+                channel_ids = channel_ids.masked_fill(~id_valid, 0)
         ce = self._channel_embedding(B, C, tokens.device, channel_ids)
         if ce is not None:
             tokens = tokens + ce.unsqueeze(1)         # [B,N,C,D]
 
         if self.channel_fusion == "concat":
             out = tokens.reshape(B, N * C, self.embed_dim)
+            if valid is not None:
+                token_valid = valid[:, :, None].expand(-1, -1, C)
+                if present is not None:
+                    token_valid = token_valid & present[:, None, :]
+                out = zero_invalid_tokens(out, token_valid.reshape(B, N * C))
 
         elif self.channel_fusion == "attn_pool":
             if self.pool_attn is None:
                 raise RuntimeError("attn_pool not initialized")
             x = self.pool_ln(tokens).reshape(B * N, C, self.embed_dim)   # [B*N,C,D]
             q = self.pool_query.expand(B * N, -1, -1)                    # [B*N,1,D]
-            pooled, _ = self.pool_attn(q, x, x, need_weights=False)
+            padding = None
+            if present is not None:
+                # Keep one harmless key for an empty panel, then zero its output.
+                first = torch.arange(C, device=x.device) == 0
+                safe_present = present | (~present.any(-1, keepdim=True) & first)
+                padding = ~safe_present[:, None, :].expand(-1, N, -1).reshape(B * N, C)
+            pooled, _ = self.pool_attn(q, x, x, key_padding_mask=padding, need_weights=False)
             out = pooled.squeeze(1).reshape(B, N, self.embed_dim)        # [B,N,D]
+            out = zero_invalid_tokens(out, valid)
 
         else:
             raise ValueError(f"Unsupported channel_fusion: {self.channel_fusion}")

@@ -4,6 +4,7 @@ import sys
 from typing import Any, List, Literal, Mapping, Union, Optional
 
 import torch
+from cell_observatory_platform.models.layers.validity import input_validity, gather_validity, zero_invalid_tokens
 import torch.nn as nn
 
 from cell_observatory_platform.models.layers.mlp import get_mlp
@@ -382,12 +383,23 @@ class MaskedEncoder(nn.Module):
         spatial_kwargs: Optional[dict] = None,
         channel_ids: Optional[torch.Tensor] = None,
         return_patches: bool = True,
+        valid_tokens: Optional[torch.Tensor] = None,
+        channel_present: Optional[torch.Tensor] = None,
     ):
         """Returns ``(tokens, patches)``; ``patches`` (raw pixel rows, [B, N, P]) is
         ``None`` when ``return_patches=False`` so callers that never read them
         (JEPA) do not keep the full copy alive."""
+        valid, present = input_validity(inputs, self.get_num_patches(), valid_tokens, channel_present)
         if self.patch_embed_type == "channel_adaptive":
-            x, patches, _ = self.patch_embedding(inputs, return_patches=True, channel_ids=channel_ids)
+            x, patches, _ = self.patch_embedding(
+                inputs, return_patches=True, channel_ids=channel_ids,
+                valid_tokens=valid, channel_present=present,
+            )
+            if self.tokens_per_patch > 1 and valid is not None:
+                valid = valid[:, :, None].expand(-1, -1, inputs.shape[-1])
+                if present is not None:
+                    valid = valid & present[:, None, :]
+                valid = valid.reshape(inputs.shape[0], -1)
 
             if self.abs_sincos_enc:
                 pos = self.pos_embedding(inputs)
@@ -402,6 +414,11 @@ class MaskedEncoder(nn.Module):
             # project (and add the matching positional rows), so the projection
             # and its saved-for-backward input cover only the context tokens.
             patches = self.patch_embedding._patchify(inputs)
+            patches = zero_invalid_tokens(patches, valid)
+            if present is not None:
+                # Joint rows store pixels with C as the innermost axis.
+                patches = patches.reshape(*patches.shape[:2], -1, inputs.shape[-1])
+                patches = patches.masked_fill(~present[:, None, None, :], 0).flatten(2)
             if masks is not None:
                 x = self.patch_embedding.proj(apply_masks(patches, masks, concat=concat_masks))
                 if self.abs_sincos_enc:
@@ -415,16 +432,21 @@ class MaskedEncoder(nn.Module):
         if not return_patches:
             patches = None
 
-        x = self.encoder(x, masks=masks, pos_enc=self.freqs_cis, spatial_kwargs=spatial_kwargs)
+        valid = gather_validity(valid, masks, concat=concat_masks)
+        x = self.encoder(x, masks=masks, pos_enc=self.freqs_cis, spatial_kwargs=spatial_kwargs, valid_tokens=valid)
 
         if self.out_layers is not None:
             outs = []
             for x_i in x:
-                x_i = self.norm(x_i)
+                x_i = zero_invalid_tokens(self.norm(x_i), valid)
                 outs.append(x_i)
             return outs, patches
 
-        x = self.norm(x)
+        if isinstance(x, list):
+            x = [zero_invalid_tokens(self.norm(xi), None if valid is None else vi)
+                 for xi, vi in zip(x, [None] * len(x) if valid is None else valid)]
+        else:
+            x = zero_invalid_tokens(self.norm(x), valid)
         return x, patches
 
     def forward_features(
@@ -434,10 +456,12 @@ class MaskedEncoder(nn.Module):
         concat_masks=True,
         spatial_kwargs: Optional[dict] = None,
         channel_ids: Optional[torch.Tensor] = None,
+        valid_tokens: Optional[torch.Tensor] = None,
+        channel_present: Optional[torch.Tensor] = None,
     ):
         x, _ = self.forward(
             inputs, masks=masks, concat_masks=concat_masks, spatial_kwargs=spatial_kwargs,
-            channel_ids=channel_ids,
+            channel_ids=channel_ids, valid_tokens=valid_tokens, channel_present=channel_present,
         )
         return x
 
