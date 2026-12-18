@@ -285,10 +285,27 @@ def _hiera_encoder(model):
     return enc.encoder
 
 
+@pytest.mark.parametrize("build", [_mae_hiera, _jepa_hiera], ids=["mae", "jepa"])
+def test_hiera_encoder_keeps_legacy_blocks_by_default(build):
+    from timm.layers import Mlp
+    model = build()  # config says act_layer=SiLU, mlp_layer=SwiGLU: never applied to Hiera
+    for block in _hiera_encoder(model).blocks:
+        assert type(block.mlp) is Mlp and isinstance(block.mlp.act, nn.GELU)
+        assert block.mlp.fc1.out_features == 4 * block.dim_out
 
 
+@pytest.mark.parametrize("build", [_mae_hiera, _jepa_hiera], ids=["mae", "jepa"])
+def test_hiera_encoder_overrides_are_explicit(build):
+    model = build(hiera_act_layer="SiLU", hiera_mlp_ratio=2.0)
+    for block in _hiera_encoder(model).blocks:
+        assert isinstance(block.mlp.act, nn.SiLU)
+        assert block.mlp.fc1.out_features == 2 * block.dim_out
 
 
+@pytest.mark.parametrize("build", [_mae_vit, _jepa_vit], ids=["mae", "jepa"])
+def test_hiera_overrides_rejected_on_vit(build):
+    with pytest.raises(ValueError, match="hiera_act_layer/hiera_mlp_ratio"):
+        build(hiera_act_layer="SiLU")
 
 
 # --------------------------------------------------------------------------
