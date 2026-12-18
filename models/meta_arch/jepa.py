@@ -14,10 +14,12 @@ from timm.layers.weight_init import trunc_normal_
 
 from cell_observatory_platform.models.layers.mlp import get_mlp
 from cell_observatory_platform.models.backbones.arch_config import (
+    ENCODER_ONLY_NOTE,
     check_encoder_block_options,
     check_extra_kwargs,
     check_hiera_block_options,
     legacy_meta_arch_keys,
+    summarize_predictor,
 )
 from cell_observatory_platform.models.layers.norm import get_norm
 from cell_observatory_platform.training.losses import get_loss_fn
@@ -315,7 +317,17 @@ class JEPA(nn.Module):
             param.requires_grad = False
 
         self.loss_fn = get_loss_fn(loss_fn)
+        logger.info(f"JEPA resolved architecture: {self.resolved_architecture()}")
 
+    def resolved_architecture(self) -> dict:
+        """What was built, read back from the modules (not echoed from the config).
+        The target encoder is a deepcopy of the input encoder, so one summary covers both."""
+        return {
+            "model": "jepa",
+            "encoder": self.input_encoder.resolved_architecture(),
+            "predictor": summarize_predictor(self.target_predictor),
+            "note": ENCODER_ONLY_NOTE,
+        }
 
     # see training/hooks.py for usage
     def ema_update(self, beta=0.99):

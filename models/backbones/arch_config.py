@@ -17,7 +17,9 @@ import difflib
 import logging
 from typing import Any, Callable, Iterable, Mapping, Optional
 
+import torch.nn as nn
 
+from cell_observatory_platform.models.layers.layer_scale import LayerScale
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +113,12 @@ def legacy_meta_arch_keys(rope_pos_enc: bool, rope_type: str) -> dict:
     }
 
 
+ENCODER_ONLY_NOTE = (
+    "qkv_bias, qk_norm, proj_bias, ffn_bias and layer_scale_init_values configure the ViT "
+    "encoder only; the predictor is built with the Transformer defaults. The Hiera encoder "
+    "ignores the shared act_layer/mlp_layer/mlp_ratio and uses hiera_act_layer/hiera_mlp_ratio "
+    "(default GELU, 4.0)."
+)
 
 
 def check_hiera_block_options(owner: str, backbone_type: str, act_layer, mlp_ratio) -> dict:
@@ -124,6 +132,13 @@ def check_hiera_block_options(owner: str, backbone_type: str, act_layer, mlp_rat
     return options
 
 
+def summarize_predictor(predictor: nn.Module) -> Optional[dict]:
+    """Summary of the Encoder stack inside a predictor/decoder head."""
+    for name in ("encoder", "decoder"):
+        stack = getattr(predictor, name, None)
+        if isinstance(stack, nn.Module) and hasattr(stack, "transformer_blocks"):
+            return summarize_transformer_stack(stack)
+    return None
 
 
 def check_encoder_block_options(owner: str, backbone_type: str, options: Mapping[str, Any]) -> None:
@@ -134,3 +149,69 @@ def check_encoder_block_options(owner: str, backbone_type: str, options: Mapping
             f"{owner}: {sorted(changed)} are ViT encoder block options; the "
             f"{backbone_type!r} backbone does not implement them (got {changed})."
         )
+
+
+def _class_name(module) -> Optional[str]:
+    return None if module is None else type(module).__name__
+
+
+def _drop_prob(module) -> float:
+    return float(getattr(module, "drop_prob", 0.0))
+
+
+def _summarize_mlp(mlp: nn.Module) -> dict:
+    linears = [m for m in mlp.modules() if isinstance(m, nn.Linear)]
+    act = getattr(mlp, "act", None)
+    return {
+        "mlp_layer": _class_name(mlp),
+        # SwiGLUFFN_ListFwdMixin hard-codes F.silu and has no act module
+        "mlp_act": _class_name(act) if act is not None else "silu (fixed in forward)",
+        # hidden width = input width of the output projection (the last Linear).
+        # The first Linear's out_features is 2x that for fused-gate GLU MLPs.
+        "mlp_hidden_features": linears[-1].in_features if linears else None,
+        "ffn_bias": all(m.bias is not None for m in linears),
+    }
+
+
+def summarize_transformer_stack(encoder: nn.Module) -> dict:
+    """Summary of an ``Encoder`` (models/backbones/encoder.py) from its built blocks."""
+    blocks = list(encoder.transformer_blocks)
+    block = blocks[0]
+    att = block.att
+    projections = [getattr(att, name, None) for name in ("wq", "wk", "wv")]
+    projections = [p for p in projections if isinstance(p, nn.Linear)]
+    return {
+        "depth": len(blocks),
+        "embed_dim": int(encoder.embed_dim),
+        "num_heads": int(encoder.num_heads),
+        "attention": _class_name(att),
+        "rope_type": getattr(att, "rope_type", None),
+        "qkv_bias": all(p.bias is not None for p in projections) if projections else None,
+        "qk_norm": (not isinstance(att.q_norm, nn.Identity)) if hasattr(att, "q_norm") else None,
+        "proj_bias": (att.proj.bias is not None) if isinstance(getattr(att, "proj", None), nn.Linear) else None,
+        "layer_scale": isinstance(block.ls1, LayerScale),
+        "layer_scale_init_values": getattr(block.ls1, "init_values", None),
+        "norm_layer": _class_name(block.norm1),
+        **_summarize_mlp(block.mlp),
+        "drop_path": [_drop_prob(b.drop_path1) for b in blocks],
+    }
+
+
+def summarize_hiera(hiera: nn.Module) -> dict:
+    """Summary of a ``Hiera`` (models/backbones/hiera.py) from its built blocks."""
+    blocks = list(hiera.blocks)
+    block = blocks[0]
+    mlp = _summarize_mlp(block.mlp)
+    return {
+        "depth": len(blocks),
+        "stage_ends": list(hiera.stage_ends),
+        "dims": [int(b.dim_out) for b in blocks],
+        "q_pool": int(hiera.q_pool),
+        "q_stride": list(hiera.q_stride),
+        "mask_unit_size": list(hiera.mask_unit_size),
+        "attention": _class_name(block.attn),
+        "norm_layer": _class_name(block.norm1),
+        **mlp,
+        "mlp_ratio": mlp["mlp_hidden_features"] / block.dim_out,
+        "drop_path": [_drop_prob(b.drop_path) for b in blocks],
+    }

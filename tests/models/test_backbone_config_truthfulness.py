@@ -351,3 +351,45 @@ def test_hiera_overrides_rejected_on_vit(build):
 # --------------------------------------------------------------------------
 # resolved architecture: read back from the built modules
 # --------------------------------------------------------------------------
+
+def test_resolved_architecture_reports_built_vit_encoder():
+    arch = _mae_vit(**BLOCK_OPTIONS).resolved_architecture()
+    enc, dec = arch["encoder"], arch["decoder"]
+    assert enc["backbone"] == "vit" and enc["attention"] == "Attention" and enc["abs_sincos_enc"]
+    assert (enc["qkv_bias"], enc["qk_norm"], enc["proj_bias"], enc["ffn_bias"]) == (False, True, False, False)
+    assert enc["layer_scale"] and enc["layer_scale_init_values"] == 1e-3
+    assert (enc["mlp_layer"], enc["mlp_act"]) == ("SwiGLU", "SiLU")
+    assert enc["depth"] == 2 and enc["drop_path"] == pytest.approx([0.0, 0.1])
+    assert (dec["qk_norm"], dec["layer_scale"], dec["qkv_bias"]) == (False, False, True)
+    assert "encoder only" in arch["note"]
+    json.dumps(arch)  # plain data, loggable
+
+
+def test_resolved_architecture_reports_what_hiera_built_not_the_config():
+    arch = _jepa_hiera().resolved_architecture()
+    enc = arch["encoder"]
+    assert enc["backbone"] == "hiera"
+    # the config names SiLU/SwiGLU; the Hiera encoder is Mlp/GELU/4x
+    assert (enc["mlp_layer"], enc["mlp_act"], enc["mlp_ratio"]) == ("Mlp", "GELU", 4.0)
+    assert arch["predictor"]["depth"] == 1
+    json.dumps(arch)
+
+
+def test_masked_hiera_build_reports_resolved_architecture():
+    arch = mhe_mod.BUILD({**MASKED_HIERA_CFG, "act_layer": "SiLU", "mlp_ratio": 3.0}).resolved_architecture()
+    assert (arch["mlp_act"], arch["mlp_ratio"], arch["channel_proj_type"]) == ("SiLU", 3.0, "equalization")
+
+
+def test_mlp_summary_reports_true_hidden_width():
+    """Expected widths come from each class's own sizing rule, not from the summary code."""
+    from timm.layers import GluMlp, Mlp, SwiGLU
+    from cell_observatory_platform.models.backbones.arch_config import _summarize_mlp
+    from cell_observatory_platform.models.layers.mlp import SwiGLUFFN_ListFwdMixin
+    expected = {
+        Mlp(16, 64): 64,
+        SwiGLU(16, 64): 64,
+        SwiGLUFFN_ListFwdMixin(16, 64): 48,  # int(64 * 2 / 3) = 42, aligned up to 8
+        GluMlp(16, 64): 32,                  # fused gate: fc1 emits 64 = 2 x 32
+    }
+    for mlp, width in expected.items():
+        assert _summarize_mlp(mlp)["mlp_hidden_features"] == width, type(mlp).__name__

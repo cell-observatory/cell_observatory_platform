@@ -10,10 +10,12 @@ from omegaconf import DictConfig
 from cell_observatory_platform.models.layers.mlp import get_mlp
 from cell_observatory_platform.models.layers.norm import get_norm
 from cell_observatory_platform.models.backbones.arch_config import (
+    ENCODER_ONLY_NOTE,
     check_encoder_block_options,
     check_extra_kwargs,
     check_hiera_block_options,
     legacy_meta_arch_keys,
+    summarize_predictor,
 )
 from cell_observatory_platform.training.losses import get_loss_fn
 from cell_observatory_platform.data.data_types import TORCH_DTYPES
@@ -419,7 +421,16 @@ class MaskedAutoEncoder(nn.Module):
         self.with_auxiliary_loss = with_auxiliary_loss
 
         self._init_model_weights(buffer_device=buffer_device)
+        logger.info(f"MaskedAutoEncoder resolved architecture: {self.resolved_architecture()}")
 
+    def resolved_architecture(self) -> dict:
+        """What was built, read back from the modules (not echoed from the config)."""
+        return {
+            "model": "mae",
+            "encoder": self.masked_encoder.resolved_architecture(),
+            "decoder": summarize_predictor(self.masked_decoder),
+            "note": ENCODER_ONLY_NOTE,
+        }
 
     def _init_model_weights(self, buffer_device: str | None = None):
         # MAE model init adapted from:
