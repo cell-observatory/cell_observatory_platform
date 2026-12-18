@@ -13,6 +13,9 @@ import torch.nn as nn
 from timm.layers.weight_init import trunc_normal_
 
 from cell_observatory_platform.models.layers.mlp import get_mlp
+from cell_observatory_platform.models.backbones.arch_config import (
+    check_hiera_block_options,
+)
 from cell_observatory_platform.models.layers.norm import get_norm
 from cell_observatory_platform.training.losses import get_loss_fn
 from cell_observatory_platform.models.layers.attention import RopeAttention
@@ -67,6 +70,11 @@ class JEPA(nn.Module):
         hiera_q_stride: Union[tuple, int] = 2,
         hiera_stages: tuple = (2, 3, 16, 3),
         hiera_mask_unit_size: Optional[tuple] = None,
+        # Hiera ENCODER block MLP (timm Mlp). None keeps the original Hiera
+        # blocks (GELU, ratio 4.0); the shared act_layer/mlp_layer/mlp_ratio do
+        # not configure the Hiera encoder.
+        hiera_act_layer: Optional[str] = None,
+        hiera_mlp_ratio: Optional[float] = None,
         buffer_device: str = "cuda",
         # Deformable Attention parameters
         use_deformable_attn: bool = False,
@@ -97,6 +105,9 @@ class JEPA(nn.Module):
         encoder_block_options = dict(
             qkv_bias=qkv_bias, qk_norm=qk_norm, proj_bias=proj_bias, ffn_bias=ffn_bias,
             layer_scale_init_values=layer_scale_init_values,
+        )
+        hiera_block_options = check_hiera_block_options(
+            "JEPA", backbone_type, act_layer=hiera_act_layer, mlp_ratio=hiera_mlp_ratio,
         )
 
         self.patch_embed_type = patch_embed_type
@@ -247,6 +258,7 @@ class JEPA(nn.Module):
                 channel_proj_type="equalization" if multiscale else "fusion",
                 multiscale_out_dim=multiscale_out_dim if multiscale else None,
                 multiscale_level_indices=multiscale_level_indices if multiscale else None,
+                **hiera_block_options,
             )
 
             # Hiera predictor options: N-level multiscale (DA or SA) or 1-level single-scale (DA or SA).

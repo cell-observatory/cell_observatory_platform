@@ -12,6 +12,7 @@ import torch.nn.functional as F
 from timm.models.layers import Mlp
 
 from timm.models.layers import DropPath
+from cell_observatory_platform.models.layers.activation import get_activation
 from cell_observatory_platform.models.layers.norm import get_norm
 from cell_observatory_platform.models.layers.attention import MaskUnitAttention
 from cell_observatory_platform.models.layers.patch_embeddings import PatchEmbedding, calc_num_patches
@@ -83,9 +84,17 @@ class Hiera(nn.Module):
         head_mul: float = 2.0,
         use_mask_unit_attn: Optional[List[bool]] = None,
         norm_layer: str = "LayerNorm",
-        act_layer: nn.Module = nn.GELU
+        # Block MLP: timm Mlp with this activation and hidden = dim * mlp_ratio.
+        # Defaults are the original Hiera blocks (GELU, 4.0); the MAE/JEPA
+        # factories set them only through the explicit hiera_act_layer /
+        # hiera_mlp_ratio keys, never from the shared ViT act_layer/mlp_ratio.
+        act_layer: Union[nn.Module, str] = nn.GELU,
+        mlp_ratio: float = 4.0,
     ):
         super().__init__()
+
+        act_layer = get_activation(act_layer)
+        self.mlp_ratio = float(mlp_ratio)
 
         self.input_fmt = input_fmt
         self.input_shape = input_shape
@@ -207,7 +216,7 @@ class Hiera(nn.Module):
                 dim=embed_dim,
                 dim_out=dim_out,
                 heads=num_heads,
-                mlp_ratio=4.0,
+                mlp_ratio=self.mlp_ratio,
                 drop_path=dpr[i],
                 norm_layer=norm_layer,
                 act_layer=act_layer,

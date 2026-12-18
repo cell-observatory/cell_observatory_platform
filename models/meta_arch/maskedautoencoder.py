@@ -9,6 +9,9 @@ from omegaconf import DictConfig
 
 from cell_observatory_platform.models.layers.mlp import get_mlp
 from cell_observatory_platform.models.layers.norm import get_norm
+from cell_observatory_platform.models.backbones.arch_config import (
+    check_hiera_block_options,
+)
 from cell_observatory_platform.training.losses import get_loss_fn
 from cell_observatory_platform.data.data_types import TORCH_DTYPES
 from cell_observatory_platform.models.layers.attention import RopeAttention
@@ -169,6 +172,11 @@ class MaskedAutoEncoder(nn.Module):
         hiera_q_stride: Union[tuple, int] = 2,
         hiera_stages: tuple = (2, 3, 16, 3),
         hiera_mask_unit_size: tuple = (8,8,8),
+        # Hiera ENCODER block MLP (timm Mlp). None keeps the original Hiera
+        # blocks (GELU, ratio 4.0); the shared act_layer/mlp_layer/mlp_ratio do
+        # not configure the Hiera encoder.
+        hiera_act_layer: Optional[str] = None,
+        hiera_mlp_ratio: Optional[float] = None,
         # Deformable Attention parameters
         use_deformable_attn: bool = False,
         da_n_points: int = 4,
@@ -193,6 +201,9 @@ class MaskedAutoEncoder(nn.Module):
         encoder_block_options = dict(
             qkv_bias=qkv_bias, qk_norm=qk_norm, proj_bias=proj_bias, ffn_bias=ffn_bias,
             layer_scale_init_values=layer_scale_init_values,
+        )
+        hiera_block_options = check_hiera_block_options(
+            "MaskedAutoEncoder", backbone_type, act_layer=hiera_act_layer, mlp_ratio=hiera_mlp_ratio,
         )
 
         self.patch_embed_type = patch_embed_type
@@ -371,6 +382,7 @@ class MaskedAutoEncoder(nn.Module):
                 mask_unit_size=hiera_mask_unit_size,
                 norm_layer=self.norm_layer,
                 channel_proj_type="fusion",
+                **hiera_block_options,
             )
             self.masked_decoder = MaskedHieraPredictor(
                 input_fmt=self.input_fmt,
