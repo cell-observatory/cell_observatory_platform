@@ -123,9 +123,16 @@ class MaskedEncoder(nn.Module):
         dtype: torch.dtype = torch.bfloat16,
         patch_embed_type: Literal["joint", "channel_adaptive"] = "joint",
         patch_embed_args: Optional[Mapping[str, Any]] = None,
+        # encoder block options (models/layers/transformer.py); defaults = legacy blocks
+        qkv_bias: bool = True,
+        qk_norm: bool = False,
+        proj_bias: bool = True,
+        ffn_bias: bool = True,
+        layer_scale_init_values: Optional[float] = None,
         **kwargs,
     ):
         super().__init__()
+
 
         if model_template in CONFIGS.keys():
             config = CONFIGS[model_template]
@@ -236,7 +243,12 @@ class MaskedEncoder(nn.Module):
             patch_shape=self.patch_shape,
             wide_silu=mlp_wide_silu,
             out_layers=out_layers,
-            dtype=dtype
+            dtype=dtype,
+            qkv_bias=qkv_bias,
+            qk_norm=qk_norm,
+            proj_bias=proj_bias,
+            ffn_bias=ffn_bias,
+            layer_scale_init_values=layer_scale_init_values,
         )
 
         self.out_layers = out_layers
@@ -311,6 +323,7 @@ class MaskedEncoder(nn.Module):
     @torch.jit.ignore
     def get_encoder(self):
         return self.encoder
+
 
     @torch.jit.ignore
     def get_num_patches(self):

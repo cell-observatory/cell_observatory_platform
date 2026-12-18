@@ -179,9 +179,21 @@ class MaskedAutoEncoder(nn.Module):
         # see models/backbones/maskedencoder.py / configs/models/backbones/masked_encoder/large.yaml
         patch_embed_type: Literal["joint", "channel_adaptive"] = "joint",
         patch_embed_args: Optional[Mapping[str, Any]] = None,
+        # ViT ENCODER block options (models/layers/transformer.py); the decoder
+        # keeps the defaults, which are also the legacy blocks.
+        qkv_bias: bool = True,
+        qk_norm: bool = False,
+        proj_bias: bool = True,
+        ffn_bias: bool = True,
+        layer_scale_init_values: Optional[float] = None,
         **kwargs,
     ):
         super().__init__()
+
+        encoder_block_options = dict(
+            qkv_bias=qkv_bias, qk_norm=qk_norm, proj_bias=proj_bias, ffn_bias=ffn_bias,
+            layer_scale_init_values=layer_scale_init_values,
+        )
 
         self.patch_embed_type = patch_embed_type
         if model_template in CONFIGS.keys():
@@ -291,6 +303,7 @@ class MaskedAutoEncoder(nn.Module):
                 da_n_levels=da_n_levels,
                 patch_embed_type=patch_embed_type,
                 patch_embed_args=patch_embed_args,
+                **encoder_block_options,
             )
             # pixels the decoder reconstructs per patch: the joint embed flattens
             # C into pixels_per_patch; the channel-adaptive embed keeps C separate
@@ -386,6 +399,7 @@ class MaskedAutoEncoder(nn.Module):
         self.with_auxiliary_loss = with_auxiliary_loss
 
         self._init_model_weights(buffer_device=buffer_device)
+
 
     def _init_model_weights(self, buffer_device: str | None = None):
         # MAE model init adapted from:

@@ -82,9 +82,22 @@ class JEPA(nn.Module):
         # see models/backbones/maskedencoder.py / configs/models/backbones/masked_encoder/large.yaml
         patch_embed_type: Literal["joint", "channel_adaptive"] = "joint",
         patch_embed_args: Optional[Mapping[str, Any]] = None,
+        # ViT ENCODER block options (models/layers/transformer.py), shared by the
+        # input and target encoders; the predictor keeps the defaults, which are
+        # also the legacy blocks.
+        qkv_bias: bool = True,
+        qk_norm: bool = False,
+        proj_bias: bool = True,
+        ffn_bias: bool = True,
+        layer_scale_init_values: Optional[float] = None,
         **kwargs,
     ):
         super().__init__()
+
+        encoder_block_options = dict(
+            qkv_bias=qkv_bias, qk_norm=qk_norm, proj_bias=proj_bias, ffn_bias=ffn_bias,
+            layer_scale_init_values=layer_scale_init_values,
+        )
 
         self.patch_embed_type = patch_embed_type
         self.depth = depth
@@ -169,6 +182,7 @@ class JEPA(nn.Module):
                 dtype=dtype,
                 patch_embed_type=patch_embed_type,
                 patch_embed_args=patch_embed_args,
+                **encoder_block_options,
             )
             if self.input_encoder.tokens_per_patch != 1:
                 raise NotImplementedError(
@@ -281,6 +295,7 @@ class JEPA(nn.Module):
             param.requires_grad = False
 
         self.loss_fn = get_loss_fn(loss_fn)
+
 
     # see training/hooks.py for usage
     def ema_update(self, beta=0.99):

@@ -48,6 +48,7 @@ class Attention(nn.Module):
         att_drop: float = 0.0,
         proj_drop: float = 0.0,
         norm_layer: nn.Module = partial(nn.LayerNorm, eps=1e-5),
+        proj_bias: bool = True,
     ) -> None:
         super().__init__()
 
@@ -68,7 +69,7 @@ class Attention(nn.Module):
         self.k_norm = norm_layer(self.head_dim) if qk_norm else nn.Identity()
 
         self.att_drop = nn.Dropout(att_drop)
-        self.proj = nn.Linear(dim, dim)
+        self.proj = nn.Linear(dim, dim, bias=proj_bias)
         self.proj_drop = nn.Dropout(proj_drop)
 
     def forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None):
