@@ -207,6 +207,9 @@ def _valid_element_loss(targets, predictions, valid_elements, kind):
         raise ValueError("validity loss requires matching target and prediction shapes")
     valid = torch.broadcast_to(valid_elements.to(predictions.device), predictions.shape)
     dtype = torch.result_type(targets, predictions)
+    # Large patches or batches can overflow fp16 sums before normalization.
+    if dtype in (torch.float16, torch.bfloat16):
+        dtype = torch.float32
     target = targets.to(dtype).masked_fill(~valid, 0)
     prediction = predictions.to(dtype).masked_fill(~valid, 0)
     if kind == "l2":
