@@ -1,0 +1,3025 @@
+{
+ "jepa_hiera": {
+  "input_encoder.encoder.blocks.0.attn.proj.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.attn.proj.weight": [
+   32,
+   32
+  ],
+  "input_encoder.encoder.blocks.0.attn.qkv.bias": [
+   96
+  ],
+  "input_encoder.encoder.blocks.0.attn.qkv.weight": [
+   96,
+   32
+  ],
+  "input_encoder.encoder.blocks.0.mlp.fc1.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.0.mlp.fc1.weight": [
+   128,
+   32
+  ],
+  "input_encoder.encoder.blocks.0.mlp.fc2.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.mlp.fc2.weight": [
+   32,
+   128
+  ],
+  "input_encoder.encoder.blocks.0.norm1.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.norm1.weight": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.norm2.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.norm2.weight": [
+   32
+  ],
+  "input_encoder.encoder.blocks.1.attn.proj.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.attn.proj.weight": [
+   64,
+   64
+  ],
+  "input_encoder.encoder.blocks.1.attn.qkv.bias": [
+   192
+  ],
+  "input_encoder.encoder.blocks.1.attn.qkv.weight": [
+   192,
+   32
+  ],
+  "input_encoder.encoder.blocks.1.mlp.fc1.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.1.mlp.fc1.weight": [
+   256,
+   64
+  ],
+  "input_encoder.encoder.blocks.1.mlp.fc2.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.mlp.fc2.weight": [
+   64,
+   256
+  ],
+  "input_encoder.encoder.blocks.1.norm1.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.1.norm1.weight": [
+   32
+  ],
+  "input_encoder.encoder.blocks.1.norm2.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.norm2.weight": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.proj.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.proj.weight": [
+   64,
+   32
+  ],
+  "input_encoder.encoder.blocks.2.attn.proj.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.attn.proj.weight": [
+   128,
+   128
+  ],
+  "input_encoder.encoder.blocks.2.attn.qkv.bias": [
+   384
+  ],
+  "input_encoder.encoder.blocks.2.attn.qkv.weight": [
+   384,
+   64
+  ],
+  "input_encoder.encoder.blocks.2.mlp.fc1.bias": [
+   512
+  ],
+  "input_encoder.encoder.blocks.2.mlp.fc1.weight": [
+   512,
+   128
+  ],
+  "input_encoder.encoder.blocks.2.mlp.fc2.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.mlp.fc2.weight": [
+   128,
+   512
+  ],
+  "input_encoder.encoder.blocks.2.norm1.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.2.norm1.weight": [
+   64
+  ],
+  "input_encoder.encoder.blocks.2.norm2.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.norm2.weight": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.proj.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.proj.weight": [
+   128,
+   64
+  ],
+  "input_encoder.encoder.blocks.3.attn.proj.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.attn.proj.weight": [
+   256,
+   256
+  ],
+  "input_encoder.encoder.blocks.3.attn.qkv.bias": [
+   768
+  ],
+  "input_encoder.encoder.blocks.3.attn.qkv.weight": [
+   768,
+   128
+  ],
+  "input_encoder.encoder.blocks.3.mlp.fc1.bias": [
+   1024
+  ],
+  "input_encoder.encoder.blocks.3.mlp.fc1.weight": [
+   1024,
+   256
+  ],
+  "input_encoder.encoder.blocks.3.mlp.fc2.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.mlp.fc2.weight": [
+   256,
+   1024
+  ],
+  "input_encoder.encoder.blocks.3.norm1.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.3.norm1.weight": [
+   128
+  ],
+  "input_encoder.encoder.blocks.3.norm2.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.norm2.weight": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.proj.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.proj.weight": [
+   256,
+   128
+  ],
+  "input_encoder.encoder.patch_embed.proj.bias": [
+   32
+  ],
+  "input_encoder.encoder.patch_embed.proj.weight": [
+   32,
+   256
+  ],
+  "input_encoder.encoder.pos_embed": [
+   1,
+   1024,
+   32
+  ],
+  "input_encoder.encoder_norm.bias": [
+   256
+  ],
+  "input_encoder.encoder_norm.weight": [
+   256
+  ],
+  "input_encoder.multi_scale_fusion_heads.0.proj.bias": [
+   256
+  ],
+  "input_encoder.multi_scale_fusion_heads.0.proj.weight": [
+   256,
+   256
+  ],
+  "input_encoder.patch_embedding.proj.bias": [
+   32
+  ],
+  "input_encoder.patch_embedding.proj.weight": [
+   32,
+   256
+  ],
+  "target_encoder.encoder.blocks.0.attn.proj.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.attn.proj.weight": [
+   32,
+   32
+  ],
+  "target_encoder.encoder.blocks.0.attn.qkv.bias": [
+   96
+  ],
+  "target_encoder.encoder.blocks.0.attn.qkv.weight": [
+   96,
+   32
+  ],
+  "target_encoder.encoder.blocks.0.mlp.fc1.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.0.mlp.fc1.weight": [
+   128,
+   32
+  ],
+  "target_encoder.encoder.blocks.0.mlp.fc2.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.mlp.fc2.weight": [
+   32,
+   128
+  ],
+  "target_encoder.encoder.blocks.0.norm1.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.norm1.weight": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.norm2.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.norm2.weight": [
+   32
+  ],
+  "target_encoder.encoder.blocks.1.attn.proj.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.attn.proj.weight": [
+   64,
+   64
+  ],
+  "target_encoder.encoder.blocks.1.attn.qkv.bias": [
+   192
+  ],
+  "target_encoder.encoder.blocks.1.attn.qkv.weight": [
+   192,
+   32
+  ],
+  "target_encoder.encoder.blocks.1.mlp.fc1.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.1.mlp.fc1.weight": [
+   256,
+   64
+  ],
+  "target_encoder.encoder.blocks.1.mlp.fc2.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.mlp.fc2.weight": [
+   64,
+   256
+  ],
+  "target_encoder.encoder.blocks.1.norm1.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.1.norm1.weight": [
+   32
+  ],
+  "target_encoder.encoder.blocks.1.norm2.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.norm2.weight": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.proj.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.proj.weight": [
+   64,
+   32
+  ],
+  "target_encoder.encoder.blocks.2.attn.proj.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.attn.proj.weight": [
+   128,
+   128
+  ],
+  "target_encoder.encoder.blocks.2.attn.qkv.bias": [
+   384
+  ],
+  "target_encoder.encoder.blocks.2.attn.qkv.weight": [
+   384,
+   64
+  ],
+  "target_encoder.encoder.blocks.2.mlp.fc1.bias": [
+   512
+  ],
+  "target_encoder.encoder.blocks.2.mlp.fc1.weight": [
+   512,
+   128
+  ],
+  "target_encoder.encoder.blocks.2.mlp.fc2.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.mlp.fc2.weight": [
+   128,
+   512
+  ],
+  "target_encoder.encoder.blocks.2.norm1.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.2.norm1.weight": [
+   64
+  ],
+  "target_encoder.encoder.blocks.2.norm2.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.norm2.weight": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.proj.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.proj.weight": [
+   128,
+   64
+  ],
+  "target_encoder.encoder.blocks.3.attn.proj.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.attn.proj.weight": [
+   256,
+   256
+  ],
+  "target_encoder.encoder.blocks.3.attn.qkv.bias": [
+   768
+  ],
+  "target_encoder.encoder.blocks.3.attn.qkv.weight": [
+   768,
+   128
+  ],
+  "target_encoder.encoder.blocks.3.mlp.fc1.bias": [
+   1024
+  ],
+  "target_encoder.encoder.blocks.3.mlp.fc1.weight": [
+   1024,
+   256
+  ],
+  "target_encoder.encoder.blocks.3.mlp.fc2.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.mlp.fc2.weight": [
+   256,
+   1024
+  ],
+  "target_encoder.encoder.blocks.3.norm1.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.3.norm1.weight": [
+   128
+  ],
+  "target_encoder.encoder.blocks.3.norm2.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.norm2.weight": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.proj.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.proj.weight": [
+   256,
+   128
+  ],
+  "target_encoder.encoder.patch_embed.proj.bias": [
+   32
+  ],
+  "target_encoder.encoder.patch_embed.proj.weight": [
+   32,
+   256
+  ],
+  "target_encoder.encoder.pos_embed": [
+   1,
+   1024,
+   32
+  ],
+  "target_encoder.encoder_norm.bias": [
+   256
+  ],
+  "target_encoder.encoder_norm.weight": [
+   256
+  ],
+  "target_encoder.multi_scale_fusion_heads.0.proj.bias": [
+   256
+  ],
+  "target_encoder.multi_scale_fusion_heads.0.proj.weight": [
+   256,
+   256
+  ],
+  "target_encoder.patch_embedding.proj.bias": [
+   32
+  ],
+  "target_encoder.patch_embedding.proj.weight": [
+   32,
+   256
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.proj.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.proj.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wk.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wk.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wq.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wq.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wv.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wv.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   128
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   128,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   128
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   128,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc2.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc2.weight": [
+   32,
+   128
+  ],
+  "target_predictor.decoder.transformer_blocks.0.norm1.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.norm1.weight": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.norm2.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.norm2.weight": [
+   32
+  ],
+  "target_predictor.decoder_embeds.0.bias": [
+   32
+  ],
+  "target_predictor.decoder_embeds.0.weight": [
+   32,
+   256
+  ],
+  "target_predictor.decoder_norm.bias": [
+   32
+  ],
+  "target_predictor.decoder_norm.weight": [
+   32
+  ],
+  "target_predictor.decoder_pos_embeds.0": [
+   1,
+   128,
+   32
+  ],
+  "target_predictor.decoder_pred.bias": [
+   256
+  ],
+  "target_predictor.decoder_pred.weight": [
+   256,
+   32
+  ],
+  "target_predictor.mask_token": [
+   1,
+   1,
+   32
+  ]
+ },
+ "jepa_hiera_multiscale": {
+  "input_encoder.encoder.blocks.0.attn.proj.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.attn.proj.weight": [
+   32,
+   32
+  ],
+  "input_encoder.encoder.blocks.0.attn.qkv.bias": [
+   96
+  ],
+  "input_encoder.encoder.blocks.0.attn.qkv.weight": [
+   96,
+   32
+  ],
+  "input_encoder.encoder.blocks.0.mlp.fc1.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.0.mlp.fc1.weight": [
+   128,
+   32
+  ],
+  "input_encoder.encoder.blocks.0.mlp.fc2.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.mlp.fc2.weight": [
+   32,
+   128
+  ],
+  "input_encoder.encoder.blocks.0.norm1.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.norm1.weight": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.norm2.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.0.norm2.weight": [
+   32
+  ],
+  "input_encoder.encoder.blocks.1.attn.proj.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.attn.proj.weight": [
+   64,
+   64
+  ],
+  "input_encoder.encoder.blocks.1.attn.qkv.bias": [
+   192
+  ],
+  "input_encoder.encoder.blocks.1.attn.qkv.weight": [
+   192,
+   32
+  ],
+  "input_encoder.encoder.blocks.1.mlp.fc1.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.1.mlp.fc1.weight": [
+   256,
+   64
+  ],
+  "input_encoder.encoder.blocks.1.mlp.fc2.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.mlp.fc2.weight": [
+   64,
+   256
+  ],
+  "input_encoder.encoder.blocks.1.norm1.bias": [
+   32
+  ],
+  "input_encoder.encoder.blocks.1.norm1.weight": [
+   32
+  ],
+  "input_encoder.encoder.blocks.1.norm2.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.norm2.weight": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.proj.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.1.proj.weight": [
+   64,
+   32
+  ],
+  "input_encoder.encoder.blocks.2.attn.proj.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.attn.proj.weight": [
+   128,
+   128
+  ],
+  "input_encoder.encoder.blocks.2.attn.qkv.bias": [
+   384
+  ],
+  "input_encoder.encoder.blocks.2.attn.qkv.weight": [
+   384,
+   64
+  ],
+  "input_encoder.encoder.blocks.2.mlp.fc1.bias": [
+   512
+  ],
+  "input_encoder.encoder.blocks.2.mlp.fc1.weight": [
+   512,
+   128
+  ],
+  "input_encoder.encoder.blocks.2.mlp.fc2.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.mlp.fc2.weight": [
+   128,
+   512
+  ],
+  "input_encoder.encoder.blocks.2.norm1.bias": [
+   64
+  ],
+  "input_encoder.encoder.blocks.2.norm1.weight": [
+   64
+  ],
+  "input_encoder.encoder.blocks.2.norm2.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.norm2.weight": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.proj.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.2.proj.weight": [
+   128,
+   64
+  ],
+  "input_encoder.encoder.blocks.3.attn.proj.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.attn.proj.weight": [
+   256,
+   256
+  ],
+  "input_encoder.encoder.blocks.3.attn.qkv.bias": [
+   768
+  ],
+  "input_encoder.encoder.blocks.3.attn.qkv.weight": [
+   768,
+   128
+  ],
+  "input_encoder.encoder.blocks.3.mlp.fc1.bias": [
+   1024
+  ],
+  "input_encoder.encoder.blocks.3.mlp.fc1.weight": [
+   1024,
+   256
+  ],
+  "input_encoder.encoder.blocks.3.mlp.fc2.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.mlp.fc2.weight": [
+   256,
+   1024
+  ],
+  "input_encoder.encoder.blocks.3.norm1.bias": [
+   128
+  ],
+  "input_encoder.encoder.blocks.3.norm1.weight": [
+   128
+  ],
+  "input_encoder.encoder.blocks.3.norm2.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.norm2.weight": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.proj.bias": [
+   256
+  ],
+  "input_encoder.encoder.blocks.3.proj.weight": [
+   256,
+   128
+  ],
+  "input_encoder.encoder.patch_embed.proj.bias": [
+   32
+  ],
+  "input_encoder.encoder.patch_embed.proj.weight": [
+   32,
+   256
+  ],
+  "input_encoder.encoder.pos_embed": [
+   1,
+   1024,
+   32
+  ],
+  "input_encoder.encoder_norm.bias": [
+   32
+  ],
+  "input_encoder.encoder_norm.weight": [
+   32
+  ],
+  "input_encoder.multiscale_channel_projs.0.bias": [
+   32
+  ],
+  "input_encoder.multiscale_channel_projs.0.weight": [
+   32,
+   32
+  ],
+  "input_encoder.multiscale_channel_projs.1.bias": [
+   32
+  ],
+  "input_encoder.multiscale_channel_projs.1.weight": [
+   32,
+   256
+  ],
+  "input_encoder.patch_embedding.proj.bias": [
+   32
+  ],
+  "input_encoder.patch_embedding.proj.weight": [
+   32,
+   256
+  ],
+  "target_encoder.encoder.blocks.0.attn.proj.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.attn.proj.weight": [
+   32,
+   32
+  ],
+  "target_encoder.encoder.blocks.0.attn.qkv.bias": [
+   96
+  ],
+  "target_encoder.encoder.blocks.0.attn.qkv.weight": [
+   96,
+   32
+  ],
+  "target_encoder.encoder.blocks.0.mlp.fc1.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.0.mlp.fc1.weight": [
+   128,
+   32
+  ],
+  "target_encoder.encoder.blocks.0.mlp.fc2.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.mlp.fc2.weight": [
+   32,
+   128
+  ],
+  "target_encoder.encoder.blocks.0.norm1.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.norm1.weight": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.norm2.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.0.norm2.weight": [
+   32
+  ],
+  "target_encoder.encoder.blocks.1.attn.proj.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.attn.proj.weight": [
+   64,
+   64
+  ],
+  "target_encoder.encoder.blocks.1.attn.qkv.bias": [
+   192
+  ],
+  "target_encoder.encoder.blocks.1.attn.qkv.weight": [
+   192,
+   32
+  ],
+  "target_encoder.encoder.blocks.1.mlp.fc1.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.1.mlp.fc1.weight": [
+   256,
+   64
+  ],
+  "target_encoder.encoder.blocks.1.mlp.fc2.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.mlp.fc2.weight": [
+   64,
+   256
+  ],
+  "target_encoder.encoder.blocks.1.norm1.bias": [
+   32
+  ],
+  "target_encoder.encoder.blocks.1.norm1.weight": [
+   32
+  ],
+  "target_encoder.encoder.blocks.1.norm2.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.norm2.weight": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.proj.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.1.proj.weight": [
+   64,
+   32
+  ],
+  "target_encoder.encoder.blocks.2.attn.proj.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.attn.proj.weight": [
+   128,
+   128
+  ],
+  "target_encoder.encoder.blocks.2.attn.qkv.bias": [
+   384
+  ],
+  "target_encoder.encoder.blocks.2.attn.qkv.weight": [
+   384,
+   64
+  ],
+  "target_encoder.encoder.blocks.2.mlp.fc1.bias": [
+   512
+  ],
+  "target_encoder.encoder.blocks.2.mlp.fc1.weight": [
+   512,
+   128
+  ],
+  "target_encoder.encoder.blocks.2.mlp.fc2.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.mlp.fc2.weight": [
+   128,
+   512
+  ],
+  "target_encoder.encoder.blocks.2.norm1.bias": [
+   64
+  ],
+  "target_encoder.encoder.blocks.2.norm1.weight": [
+   64
+  ],
+  "target_encoder.encoder.blocks.2.norm2.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.norm2.weight": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.proj.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.2.proj.weight": [
+   128,
+   64
+  ],
+  "target_encoder.encoder.blocks.3.attn.proj.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.attn.proj.weight": [
+   256,
+   256
+  ],
+  "target_encoder.encoder.blocks.3.attn.qkv.bias": [
+   768
+  ],
+  "target_encoder.encoder.blocks.3.attn.qkv.weight": [
+   768,
+   128
+  ],
+  "target_encoder.encoder.blocks.3.mlp.fc1.bias": [
+   1024
+  ],
+  "target_encoder.encoder.blocks.3.mlp.fc1.weight": [
+   1024,
+   256
+  ],
+  "target_encoder.encoder.blocks.3.mlp.fc2.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.mlp.fc2.weight": [
+   256,
+   1024
+  ],
+  "target_encoder.encoder.blocks.3.norm1.bias": [
+   128
+  ],
+  "target_encoder.encoder.blocks.3.norm1.weight": [
+   128
+  ],
+  "target_encoder.encoder.blocks.3.norm2.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.norm2.weight": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.proj.bias": [
+   256
+  ],
+  "target_encoder.encoder.blocks.3.proj.weight": [
+   256,
+   128
+  ],
+  "target_encoder.encoder.patch_embed.proj.bias": [
+   32
+  ],
+  "target_encoder.encoder.patch_embed.proj.weight": [
+   32,
+   256
+  ],
+  "target_encoder.encoder.pos_embed": [
+   1,
+   1024,
+   32
+  ],
+  "target_encoder.encoder_norm.bias": [
+   32
+  ],
+  "target_encoder.encoder_norm.weight": [
+   32
+  ],
+  "target_encoder.multiscale_channel_projs.0.bias": [
+   32
+  ],
+  "target_encoder.multiscale_channel_projs.0.weight": [
+   32,
+   32
+  ],
+  "target_encoder.multiscale_channel_projs.1.bias": [
+   32
+  ],
+  "target_encoder.multiscale_channel_projs.1.weight": [
+   32,
+   256
+  ],
+  "target_encoder.patch_embedding.proj.bias": [
+   32
+  ],
+  "target_encoder.patch_embedding.proj.weight": [
+   32,
+   256
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.proj.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.proj.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wk.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wk.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wq.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wq.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wv.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.att.wv.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   128
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   128,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   128
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   128,
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc2.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.mlp.fc2.weight": [
+   32,
+   128
+  ],
+  "target_predictor.decoder.transformer_blocks.0.norm1.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.norm1.weight": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.norm2.bias": [
+   32
+  ],
+  "target_predictor.decoder.transformer_blocks.0.norm2.weight": [
+   32
+  ],
+  "target_predictor.decoder_embeds.0.bias": [
+   32
+  ],
+  "target_predictor.decoder_embeds.0.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder_embeds.1.bias": [
+   32
+  ],
+  "target_predictor.decoder_embeds.1.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder_norm.bias": [
+   32
+  ],
+  "target_predictor.decoder_norm.weight": [
+   32
+  ],
+  "target_predictor.decoder_pos_embeds.0": [
+   1,
+   1024,
+   32
+  ],
+  "target_predictor.decoder_pos_embeds.1": [
+   1,
+   128,
+   32
+  ],
+  "target_predictor.decoder_preds.0.bias": [
+   32
+  ],
+  "target_predictor.decoder_preds.0.weight": [
+   32,
+   32
+  ],
+  "target_predictor.decoder_preds.1.bias": [
+   32
+  ],
+  "target_predictor.decoder_preds.1.weight": [
+   32,
+   32
+  ],
+  "target_predictor.level_embed": [
+   2,
+   32
+  ],
+  "target_predictor.mask_token": [
+   1,
+   1,
+   32
+  ]
+ },
+ "jepa_vit_abs": {
+  "input_encoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.proj.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.proj.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wk.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wk.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wq.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wq.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wv.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wv.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc1_g.bias": [
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc1_x.bias": [
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc2.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.1.norm1.weight": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.norm2.weight": [
+   16
+  ],
+  "input_encoder.norm.weight": [
+   16
+  ],
+  "input_encoder.patch_embedding.proj.bias": [
+   16
+  ],
+  "input_encoder.patch_embedding.proj.weight": [
+   16,
+   64
+  ],
+  "input_encoder.pos_embedding.pos_embed": [
+   1,
+   64,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.proj.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.proj.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wk.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wk.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wq.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wq.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wv.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wv.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc1_g.bias": [
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc1_x.bias": [
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc2.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.1.norm1.weight": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.norm2.weight": [
+   16
+  ],
+  "target_encoder.norm.weight": [
+   16
+  ],
+  "target_encoder.patch_embedding.proj.bias": [
+   16
+  ],
+  "target_encoder.patch_embedding.proj.weight": [
+   16,
+   64
+  ],
+  "target_encoder.pos_embedding.pos_embed": [
+   1,
+   64,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "target_predictor.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "target_predictor.norm.weight": [
+   16
+  ],
+  "target_predictor.output_projection.bias": [
+   16
+  ],
+  "target_predictor.output_projection.weight": [
+   16,
+   16
+  ],
+  "target_predictor.patch_projection.bias": [
+   16
+  ],
+  "target_predictor.patch_projection.weight": [
+   16,
+   16
+  ],
+  "target_predictor.pos_embedding.pos_embed": [
+   1,
+   64,
+   16
+  ],
+  "target_predictor.token_param": [
+   1,
+   1,
+   16
+  ]
+ },
+ "jepa_vit_rope_axial": {
+  "input_encoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.proj.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.proj.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wk.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wk.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wq.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wq.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wv.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.att.wv.weight": [
+   16,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc1_g.bias": [
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc1_x.bias": [
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc2.bias": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "input_encoder.encoder.transformer_blocks.1.norm1.weight": [
+   16
+  ],
+  "input_encoder.encoder.transformer_blocks.1.norm2.weight": [
+   16
+  ],
+  "input_encoder.freqs_cis": [
+   64,
+   3
+  ],
+  "input_encoder.norm.weight": [
+   16
+  ],
+  "input_encoder.patch_embedding.proj.bias": [
+   16
+  ],
+  "input_encoder.patch_embedding.proj.weight": [
+   16,
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.proj.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.proj.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wk.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wk.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wq.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wq.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wv.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.att.wv.weight": [
+   16,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc1_g.bias": [
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc1_x.bias": [
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc2.bias": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "target_encoder.encoder.transformer_blocks.1.norm1.weight": [
+   16
+  ],
+  "target_encoder.encoder.transformer_blocks.1.norm2.weight": [
+   16
+  ],
+  "target_encoder.freqs_cis": [
+   64,
+   3
+  ],
+  "target_encoder.norm.weight": [
+   16
+  ],
+  "target_encoder.patch_embedding.proj.bias": [
+   16
+  ],
+  "target_encoder.patch_embedding.proj.weight": [
+   16,
+   64
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "target_predictor.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "target_predictor.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "target_predictor.freqs_cis": [
+   64,
+   3
+  ],
+  "target_predictor.norm.weight": [
+   16
+  ],
+  "target_predictor.output_projection.bias": [
+   16
+  ],
+  "target_predictor.output_projection.weight": [
+   16,
+   16
+  ],
+  "target_predictor.patch_projection.bias": [
+   16
+  ],
+  "target_predictor.patch_projection.weight": [
+   16,
+   16
+  ],
+  "target_predictor.token_param": [
+   1,
+   1,
+   16
+  ]
+ },
+ "mae_hiera": {
+  "masked_decoder.decoder.transformer_blocks.0.att.proj.bias": [
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.att.proj.weight": [
+   32,
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.att.wk.bias": [
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.att.wk.weight": [
+   32,
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.att.wq.bias": [
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.att.wq.weight": [
+   32,
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.att.wv.bias": [
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.att.wv.weight": [
+   32,
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   128
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   128,
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   128
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   128,
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.mlp.fc2.bias": [
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.mlp.fc2.weight": [
+   32,
+   128
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.norm1.bias": [
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.norm1.weight": [
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.norm2.bias": [
+   32
+  ],
+  "masked_decoder.decoder.transformer_blocks.0.norm2.weight": [
+   32
+  ],
+  "masked_decoder.decoder_embeds.0.bias": [
+   32
+  ],
+  "masked_decoder.decoder_embeds.0.weight": [
+   32,
+   256
+  ],
+  "masked_decoder.decoder_norm.bias": [
+   32
+  ],
+  "masked_decoder.decoder_norm.weight": [
+   32
+  ],
+  "masked_decoder.decoder_pos_embeds.0": [
+   1,
+   128,
+   32
+  ],
+  "masked_decoder.decoder_pred.bias": [
+   2048
+  ],
+  "masked_decoder.decoder_pred.weight": [
+   2048,
+   32
+  ],
+  "masked_decoder.mask_token": [
+   1,
+   1,
+   32
+  ],
+  "masked_encoder.encoder.blocks.0.attn.proj.bias": [
+   32
+  ],
+  "masked_encoder.encoder.blocks.0.attn.proj.weight": [
+   32,
+   32
+  ],
+  "masked_encoder.encoder.blocks.0.attn.qkv.bias": [
+   96
+  ],
+  "masked_encoder.encoder.blocks.0.attn.qkv.weight": [
+   96,
+   32
+  ],
+  "masked_encoder.encoder.blocks.0.mlp.fc1.bias": [
+   128
+  ],
+  "masked_encoder.encoder.blocks.0.mlp.fc1.weight": [
+   128,
+   32
+  ],
+  "masked_encoder.encoder.blocks.0.mlp.fc2.bias": [
+   32
+  ],
+  "masked_encoder.encoder.blocks.0.mlp.fc2.weight": [
+   32,
+   128
+  ],
+  "masked_encoder.encoder.blocks.0.norm1.bias": [
+   32
+  ],
+  "masked_encoder.encoder.blocks.0.norm1.weight": [
+   32
+  ],
+  "masked_encoder.encoder.blocks.0.norm2.bias": [
+   32
+  ],
+  "masked_encoder.encoder.blocks.0.norm2.weight": [
+   32
+  ],
+  "masked_encoder.encoder.blocks.1.attn.proj.bias": [
+   64
+  ],
+  "masked_encoder.encoder.blocks.1.attn.proj.weight": [
+   64,
+   64
+  ],
+  "masked_encoder.encoder.blocks.1.attn.qkv.bias": [
+   192
+  ],
+  "masked_encoder.encoder.blocks.1.attn.qkv.weight": [
+   192,
+   32
+  ],
+  "masked_encoder.encoder.blocks.1.mlp.fc1.bias": [
+   256
+  ],
+  "masked_encoder.encoder.blocks.1.mlp.fc1.weight": [
+   256,
+   64
+  ],
+  "masked_encoder.encoder.blocks.1.mlp.fc2.bias": [
+   64
+  ],
+  "masked_encoder.encoder.blocks.1.mlp.fc2.weight": [
+   64,
+   256
+  ],
+  "masked_encoder.encoder.blocks.1.norm1.bias": [
+   32
+  ],
+  "masked_encoder.encoder.blocks.1.norm1.weight": [
+   32
+  ],
+  "masked_encoder.encoder.blocks.1.norm2.bias": [
+   64
+  ],
+  "masked_encoder.encoder.blocks.1.norm2.weight": [
+   64
+  ],
+  "masked_encoder.encoder.blocks.1.proj.bias": [
+   64
+  ],
+  "masked_encoder.encoder.blocks.1.proj.weight": [
+   64,
+   32
+  ],
+  "masked_encoder.encoder.blocks.2.attn.proj.bias": [
+   128
+  ],
+  "masked_encoder.encoder.blocks.2.attn.proj.weight": [
+   128,
+   128
+  ],
+  "masked_encoder.encoder.blocks.2.attn.qkv.bias": [
+   384
+  ],
+  "masked_encoder.encoder.blocks.2.attn.qkv.weight": [
+   384,
+   64
+  ],
+  "masked_encoder.encoder.blocks.2.mlp.fc1.bias": [
+   512
+  ],
+  "masked_encoder.encoder.blocks.2.mlp.fc1.weight": [
+   512,
+   128
+  ],
+  "masked_encoder.encoder.blocks.2.mlp.fc2.bias": [
+   128
+  ],
+  "masked_encoder.encoder.blocks.2.mlp.fc2.weight": [
+   128,
+   512
+  ],
+  "masked_encoder.encoder.blocks.2.norm1.bias": [
+   64
+  ],
+  "masked_encoder.encoder.blocks.2.norm1.weight": [
+   64
+  ],
+  "masked_encoder.encoder.blocks.2.norm2.bias": [
+   128
+  ],
+  "masked_encoder.encoder.blocks.2.norm2.weight": [
+   128
+  ],
+  "masked_encoder.encoder.blocks.2.proj.bias": [
+   128
+  ],
+  "masked_encoder.encoder.blocks.2.proj.weight": [
+   128,
+   64
+  ],
+  "masked_encoder.encoder.blocks.3.attn.proj.bias": [
+   256
+  ],
+  "masked_encoder.encoder.blocks.3.attn.proj.weight": [
+   256,
+   256
+  ],
+  "masked_encoder.encoder.blocks.3.attn.qkv.bias": [
+   768
+  ],
+  "masked_encoder.encoder.blocks.3.attn.qkv.weight": [
+   768,
+   128
+  ],
+  "masked_encoder.encoder.blocks.3.mlp.fc1.bias": [
+   1024
+  ],
+  "masked_encoder.encoder.blocks.3.mlp.fc1.weight": [
+   1024,
+   256
+  ],
+  "masked_encoder.encoder.blocks.3.mlp.fc2.bias": [
+   256
+  ],
+  "masked_encoder.encoder.blocks.3.mlp.fc2.weight": [
+   256,
+   1024
+  ],
+  "masked_encoder.encoder.blocks.3.norm1.bias": [
+   128
+  ],
+  "masked_encoder.encoder.blocks.3.norm1.weight": [
+   128
+  ],
+  "masked_encoder.encoder.blocks.3.norm2.bias": [
+   256
+  ],
+  "masked_encoder.encoder.blocks.3.norm2.weight": [
+   256
+  ],
+  "masked_encoder.encoder.blocks.3.proj.bias": [
+   256
+  ],
+  "masked_encoder.encoder.blocks.3.proj.weight": [
+   256,
+   128
+  ],
+  "masked_encoder.encoder.patch_embed.proj.bias": [
+   32
+  ],
+  "masked_encoder.encoder.patch_embed.proj.weight": [
+   32,
+   256
+  ],
+  "masked_encoder.encoder.pos_embed": [
+   1,
+   1024,
+   32
+  ],
+  "masked_encoder.encoder_norm.bias": [
+   256
+  ],
+  "masked_encoder.encoder_norm.weight": [
+   256
+  ],
+  "masked_encoder.multi_scale_fusion_heads.0.proj.bias": [
+   256
+  ],
+  "masked_encoder.multi_scale_fusion_heads.0.proj.weight": [
+   256,
+   256
+  ],
+  "masked_encoder.patch_embedding.proj.bias": [
+   32
+  ],
+  "masked_encoder.patch_embedding.proj.weight": [
+   32,
+   256
+  ]
+ },
+ "mae_vit_abs": {
+  "masked_decoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "masked_decoder.norm.weight": [
+   16
+  ],
+  "masked_decoder.output_projection.bias": [
+   64
+  ],
+  "masked_decoder.output_projection.weight": [
+   64,
+   16
+  ],
+  "masked_decoder.patch_projection.bias": [
+   16
+  ],
+  "masked_decoder.patch_projection.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.pos_embedding.pos_embed": [
+   1,
+   64,
+   16
+  ],
+  "masked_decoder.token_param": [
+   1,
+   1,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.proj.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.proj.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wk.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wk.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wq.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wq.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wv.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wv.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1_g.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1_x.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc2.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.norm1.weight": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.norm2.weight": [
+   16
+  ],
+  "masked_encoder.norm.weight": [
+   16
+  ],
+  "masked_encoder.patch_embedding.proj.bias": [
+   16
+  ],
+  "masked_encoder.patch_embedding.proj.weight": [
+   16,
+   64
+  ],
+  "masked_encoder.pos_embedding.pos_embed": [
+   1,
+   64,
+   16
+  ]
+ },
+ "mae_vit_mlp_gelu": {
+  "masked_decoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1.bias": [
+   64
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1.weight": [
+   64,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.norm1.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.norm2.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "masked_decoder.norm.bias": [
+   16
+  ],
+  "masked_decoder.norm.weight": [
+   16
+  ],
+  "masked_decoder.output_projection.bias": [
+   64
+  ],
+  "masked_decoder.output_projection.weight": [
+   64,
+   16
+  ],
+  "masked_decoder.patch_projection.bias": [
+   16
+  ],
+  "masked_decoder.patch_projection.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.pos_embedding.pos_embed": [
+   1,
+   64,
+   16
+  ],
+  "masked_decoder.token_param": [
+   1,
+   1,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.norm1.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.norm2.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.proj.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.proj.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wk.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wk.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wq.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wq.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wv.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wv.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc2.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.norm1.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.norm1.weight": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.norm2.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.norm2.weight": [
+   16
+  ],
+  "masked_encoder.norm.bias": [
+   16
+  ],
+  "masked_encoder.norm.weight": [
+   16
+  ],
+  "masked_encoder.patch_embedding.proj.bias": [
+   16
+  ],
+  "masked_encoder.patch_embedding.proj.weight": [
+   16,
+   64
+  ],
+  "masked_encoder.pos_embedding.pos_embed": [
+   1,
+   64,
+   16
+  ]
+ },
+ "mae_vit_rope_axial": {
+  "masked_decoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "masked_decoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "masked_decoder.freqs_cis": [
+   64,
+   3
+  ],
+  "masked_decoder.norm.weight": [
+   16
+  ],
+  "masked_decoder.output_projection.bias": [
+   64
+  ],
+  "masked_decoder.output_projection.weight": [
+   64,
+   16
+  ],
+  "masked_decoder.patch_projection.bias": [
+   16
+  ],
+  "masked_decoder.patch_projection.weight": [
+   16,
+   16
+  ],
+  "masked_decoder.token_param": [
+   1,
+   1,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.proj.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.proj.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wk.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wk.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wq.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wq.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wv.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.att.wv.weight": [
+   16,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1_g.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1_x.bias": [
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc2.bias": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.norm1.weight": [
+   16
+  ],
+  "masked_encoder.encoder.transformer_blocks.1.norm2.weight": [
+   16
+  ],
+  "masked_encoder.freqs_cis": [
+   64,
+   3
+  ],
+  "masked_encoder.norm.weight": [
+   16
+  ],
+  "masked_encoder.patch_embedding.proj.bias": [
+   16
+  ],
+  "masked_encoder.patch_embedding.proj.weight": [
+   16,
+   64
+  ]
+ },
+ "masked_hiera_build": {
+  "encoder.blocks.0.attn.proj.bias": [
+   32
+  ],
+  "encoder.blocks.0.attn.proj.weight": [
+   32,
+   32
+  ],
+  "encoder.blocks.0.attn.qkv.bias": [
+   96
+  ],
+  "encoder.blocks.0.attn.qkv.weight": [
+   96,
+   32
+  ],
+  "encoder.blocks.0.mlp.fc1.bias": [
+   128
+  ],
+  "encoder.blocks.0.mlp.fc1.weight": [
+   128,
+   32
+  ],
+  "encoder.blocks.0.mlp.fc2.bias": [
+   32
+  ],
+  "encoder.blocks.0.mlp.fc2.weight": [
+   32,
+   128
+  ],
+  "encoder.blocks.0.norm1.bias": [
+   32
+  ],
+  "encoder.blocks.0.norm1.weight": [
+   32
+  ],
+  "encoder.blocks.0.norm2.bias": [
+   32
+  ],
+  "encoder.blocks.0.norm2.weight": [
+   32
+  ],
+  "encoder.blocks.1.attn.proj.bias": [
+   64
+  ],
+  "encoder.blocks.1.attn.proj.weight": [
+   64,
+   64
+  ],
+  "encoder.blocks.1.attn.qkv.bias": [
+   192
+  ],
+  "encoder.blocks.1.attn.qkv.weight": [
+   192,
+   32
+  ],
+  "encoder.blocks.1.mlp.fc1.bias": [
+   256
+  ],
+  "encoder.blocks.1.mlp.fc1.weight": [
+   256,
+   64
+  ],
+  "encoder.blocks.1.mlp.fc2.bias": [
+   64
+  ],
+  "encoder.blocks.1.mlp.fc2.weight": [
+   64,
+   256
+  ],
+  "encoder.blocks.1.norm1.bias": [
+   32
+  ],
+  "encoder.blocks.1.norm1.weight": [
+   32
+  ],
+  "encoder.blocks.1.norm2.bias": [
+   64
+  ],
+  "encoder.blocks.1.norm2.weight": [
+   64
+  ],
+  "encoder.blocks.1.proj.bias": [
+   64
+  ],
+  "encoder.blocks.1.proj.weight": [
+   64,
+   32
+  ],
+  "encoder.blocks.2.attn.proj.bias": [
+   128
+  ],
+  "encoder.blocks.2.attn.proj.weight": [
+   128,
+   128
+  ],
+  "encoder.blocks.2.attn.qkv.bias": [
+   384
+  ],
+  "encoder.blocks.2.attn.qkv.weight": [
+   384,
+   64
+  ],
+  "encoder.blocks.2.mlp.fc1.bias": [
+   512
+  ],
+  "encoder.blocks.2.mlp.fc1.weight": [
+   512,
+   128
+  ],
+  "encoder.blocks.2.mlp.fc2.bias": [
+   128
+  ],
+  "encoder.blocks.2.mlp.fc2.weight": [
+   128,
+   512
+  ],
+  "encoder.blocks.2.norm1.bias": [
+   64
+  ],
+  "encoder.blocks.2.norm1.weight": [
+   64
+  ],
+  "encoder.blocks.2.norm2.bias": [
+   128
+  ],
+  "encoder.blocks.2.norm2.weight": [
+   128
+  ],
+  "encoder.blocks.2.proj.bias": [
+   128
+  ],
+  "encoder.blocks.2.proj.weight": [
+   128,
+   64
+  ],
+  "encoder.blocks.3.attn.proj.bias": [
+   256
+  ],
+  "encoder.blocks.3.attn.proj.weight": [
+   256,
+   256
+  ],
+  "encoder.blocks.3.attn.qkv.bias": [
+   768
+  ],
+  "encoder.blocks.3.attn.qkv.weight": [
+   768,
+   128
+  ],
+  "encoder.blocks.3.mlp.fc1.bias": [
+   1024
+  ],
+  "encoder.blocks.3.mlp.fc1.weight": [
+   1024,
+   256
+  ],
+  "encoder.blocks.3.mlp.fc2.bias": [
+   256
+  ],
+  "encoder.blocks.3.mlp.fc2.weight": [
+   256,
+   1024
+  ],
+  "encoder.blocks.3.norm1.bias": [
+   128
+  ],
+  "encoder.blocks.3.norm1.weight": [
+   128
+  ],
+  "encoder.blocks.3.norm2.bias": [
+   256
+  ],
+  "encoder.blocks.3.norm2.weight": [
+   256
+  ],
+  "encoder.blocks.3.proj.bias": [
+   256
+  ],
+  "encoder.blocks.3.proj.weight": [
+   256,
+   128
+  ],
+  "encoder.patch_embed.proj.bias": [
+   32
+  ],
+  "encoder.patch_embed.proj.weight": [
+   32,
+   256
+  ],
+  "encoder.pos_embed": [
+   1,
+   1024,
+   32
+  ],
+  "encoder_norm.bias": [
+   32
+  ],
+  "encoder_norm.weight": [
+   32
+  ],
+  "multiscale_channel_projs.0.bias": [
+   32
+  ],
+  "multiscale_channel_projs.0.weight": [
+   32,
+   32
+  ],
+  "multiscale_channel_projs.1.bias": [
+   32
+  ],
+  "multiscale_channel_projs.1.weight": [
+   32,
+   256
+  ],
+  "patch_embedding.proj.bias": [
+   32
+  ],
+  "patch_embedding.proj.weight": [
+   32,
+   256
+  ]
+ },
+ "masked_vit_build": {
+  "encoder.transformer_blocks.0.att.proj.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.0.att.proj.weight": [
+   16,
+   16
+  ],
+  "encoder.transformer_blocks.0.att.wk.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.0.att.wk.weight": [
+   16,
+   16
+  ],
+  "encoder.transformer_blocks.0.att.wq.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.0.att.wq.weight": [
+   16,
+   16
+  ],
+  "encoder.transformer_blocks.0.att.wv.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.0.att.wv.weight": [
+   16,
+   16
+  ],
+  "encoder.transformer_blocks.0.mlp.fc1_g.bias": [
+   64
+  ],
+  "encoder.transformer_blocks.0.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "encoder.transformer_blocks.0.mlp.fc1_x.bias": [
+   64
+  ],
+  "encoder.transformer_blocks.0.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "encoder.transformer_blocks.0.mlp.fc2.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.0.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "encoder.transformer_blocks.0.norm1.weight": [
+   16
+  ],
+  "encoder.transformer_blocks.0.norm2.weight": [
+   16
+  ],
+  "encoder.transformer_blocks.1.att.proj.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.1.att.proj.weight": [
+   16,
+   16
+  ],
+  "encoder.transformer_blocks.1.att.wk.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.1.att.wk.weight": [
+   16,
+   16
+  ],
+  "encoder.transformer_blocks.1.att.wq.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.1.att.wq.weight": [
+   16,
+   16
+  ],
+  "encoder.transformer_blocks.1.att.wv.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.1.att.wv.weight": [
+   16,
+   16
+  ],
+  "encoder.transformer_blocks.1.mlp.fc1_g.bias": [
+   64
+  ],
+  "encoder.transformer_blocks.1.mlp.fc1_g.weight": [
+   64,
+   16
+  ],
+  "encoder.transformer_blocks.1.mlp.fc1_x.bias": [
+   64
+  ],
+  "encoder.transformer_blocks.1.mlp.fc1_x.weight": [
+   64,
+   16
+  ],
+  "encoder.transformer_blocks.1.mlp.fc2.bias": [
+   16
+  ],
+  "encoder.transformer_blocks.1.mlp.fc2.weight": [
+   16,
+   64
+  ],
+  "encoder.transformer_blocks.1.norm1.weight": [
+   16
+  ],
+  "encoder.transformer_blocks.1.norm2.weight": [
+   16
+  ],
+  "norm.weight": [
+   16
+  ],
+  "patch_embedding.proj.bias": [
+   16
+  ],
+  "patch_embedding.proj.weight": [
+   16,
+   64
+  ],
+  "pos_embedding.pos_embed": [
+   1,
+   64,
+   16
+  ]
+ }
+}

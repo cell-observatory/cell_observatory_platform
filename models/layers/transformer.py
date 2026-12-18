@@ -87,6 +87,7 @@ class Transformer(nn.Module):
                 self.att = Attention(
                     dim, num_heads=num_heads, qkv_bias=qkv_bias, qk_norm=qk_norm,
                     att_drop=att_drop, proj_drop=proj_drop, norm_layer=norm_layer,
+                    proj_bias=proj_bias,
                 )
 
         self.with_deformable_attn = use_deformable_attn

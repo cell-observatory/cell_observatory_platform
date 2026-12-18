@@ -42,9 +42,16 @@ class Encoder(nn.Module):
         use_deformable_attn: bool = False,
         da_n_points: int = 4,
         da_n_levels: int = 1,
+        # block options (models/layers/transformer.py); defaults = legacy blocks
+        qkv_bias: bool = True,
+        qk_norm: bool = False,
+        proj_bias: bool = True,
+        ffn_bias: bool = True,
+        layer_scale_init_values: Optional[float] = None,
         **kwargs,
     ):
         super().__init__()
+
 
         self.patch_shape = patch_shape
         self.depth = depth
@@ -87,6 +94,11 @@ class Encoder(nn.Module):
                     use_deformable_attn=use_deformable_attn,
                     da_n_points=da_n_points,
                     da_n_levels=da_n_levels,
+                    qkv_bias=qkv_bias,
+                    qk_norm=qk_norm,
+                    proj_bias=proj_bias,
+                    ffn_bias=ffn_bias,
+                    layer_scale_init_values=layer_scale_init_values,
                 )
                 for i in range(self.depth)
             ]
@@ -97,6 +109,7 @@ class Encoder(nn.Module):
         ]
         self.init_std = init_std
         self.out_layers = out_layers
+
 
     @torch.jit.ignore
     def get_num_layers(self):
