@@ -13,6 +13,7 @@ from cell_observatory_platform.models.layers.activation import get_activation
 from cell_observatory_platform.models.layers.patch_embeddings import calc_num_patches
 from cell_observatory_platform.data.masking.mask_generator import apply_masks
 from cell_observatory_platform.models.layers.positional_encoding import PosEmbedding, make_axial_rope_freqs
+from cell_observatory_platform.models.layers.validity import token_validity, gather_validity, zero_invalid_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -266,12 +267,14 @@ class MaskedPredictor(nn.Module):
         patches_used=None, 
         spatial_kwargs: Optional[dict] = None,
         output_masks: Optional[torch.Tensor] = None,
+        valid_tokens: Optional[torch.Tensor] = None,
     ):
         """``output_masks`` ([B, M] token indices into the decoder sequence): when
         given, only those rows go through the (per-token) norm + output projection,
         i.e. the result equals ``apply_masks(self(...), output_masks)`` without
         projecting the full sequence."""
         batch_size = inputs.shape[0]
+        valid = token_validity(valid_tokens, batch_size, self.get_num_patches(), inputs.device)
 
         tokens = self.patch_projection(inputs)
         if target_masks is not None:
@@ -291,12 +294,14 @@ class MaskedPredictor(nn.Module):
         else:
             x = patches
 
-        x = self.encoder(x, masks=patches_used, pos_enc=self.freqs_cis, spatial_kwargs=spatial_kwargs)
+        valid = gather_validity(valid, patches_used)
+        x = self.encoder(x, masks=patches_used, pos_enc=self.freqs_cis, spatial_kwargs=spatial_kwargs, valid_tokens=valid)
         if output_masks is not None:
             x = apply_masks(x, output_masks)
+            valid = gather_validity(valid, output_masks)
         x = self.norm(x)
         x = self.output_projection(x)
-        return x
+        return zero_invalid_tokens(x, valid)
 
 
 def _extract_model_kwargs(cfg: Mapping[str, Any]) -> dict:
