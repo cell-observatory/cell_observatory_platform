@@ -35,6 +35,10 @@ from cell_observatory_platform.models.layers.utils import (
     uncat_with_shapes,
 )
 
+from cell_observatory_platform.models.layers.validity import (
+    attention_validity_mask, token_validity, zero_invalid_tokens,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -72,8 +76,10 @@ class Attention(nn.Module):
         self.proj = nn.Linear(dim, dim, bias=proj_bias)
         self.proj_drop = nn.Dropout(proj_drop)
 
-    def forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None):
+    def forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None, valid_tokens=None):
         B, L, C = x.shape
+        valid_tokens = token_validity(valid_tokens, B, L, x.device)
+        x = zero_invalid_tokens(x, valid_tokens)
         # NOTE: Use -1 instead of `n_heads` to infer the actual
         #       local heads from sizes of xq, xk, and xv as TP
         #       may have sharded them after the above linear ops.
@@ -90,6 +96,7 @@ class Attention(nn.Module):
                 q,
                 k,
                 v,
+                attn_mask=attention_validity_mask(valid_tokens),
                 dropout_p=self.att_drop.p if self.training else 0.0,
             )
 
@@ -104,14 +111,20 @@ class Attention(nn.Module):
         x = x.transpose(1, 2).reshape(B, L, C)
         x = self.proj(x)
         x = self.proj_drop(x)
-        return x
+        return zero_invalid_tokens(x, valid_tokens)
 
-    def forward_list(self, x_list, masks=None, pos_enc=None, spatial_kwargs=None) -> List[Tensor]:
+    def forward_list(self, x_list, masks=None, pos_enc=None, spatial_kwargs=None, valid_tokens=None) -> List[Tensor]:
         if masks is None:
             masks = [None] * len(x_list)
         if pos_enc is None:
             pos_enc = [None] * len(x_list)
         assert len(x_list) == len(masks) == len(pos_enc), "x_list, masks, and pos_enc must have the same length"
+
+        if valid_tokens is not None:
+            if len(valid_tokens) != len(x_list):
+                raise ValueError("valid_tokens must match the input list length")
+            return [self.forward(x, masks=m, pos_enc=p, spatial_kwargs=spatial_kwargs, valid_tokens=v)
+                    for x, m, p, v in zip(x_list, masks, pos_enc, valid_tokens)]
 
         x_flat, shapes, num_tokens = cat_keep_shapes(x_list)
 
@@ -361,7 +374,7 @@ class RopeAttention(nn.Module):
     #        (apply_rope_v1 rotates from token 0). DinoEncoder -- the only prefix-token
     #        encoder -- now rejects non-custom rope_type at construction; implement v1
     #        prefix slicing before lifting that guard.
-    def compute_attention(self, q: Tensor, k: Tensor, v: Tensor, masks=None, pos_enc=None) -> Tensor:
+    def compute_attention(self, q: Tensor, k: Tensor, v: Tensor, masks=None, pos_enc=None, valid_tokens=None) -> Tensor:
         if not self._rope_inited and self.rope_type == "mixed":
             raise RuntimeError("RopeAttention.init_rope_parameters() must be called before forward.")
 
@@ -408,6 +421,7 @@ class RopeAttention(nn.Module):
                 q_rope,
                 k_rope,
                 v,
+                attn_mask=attention_validity_mask(valid_tokens),
                 dropout_p=self.att_drop.p if self.training else 0.0,
             )
 
@@ -421,12 +435,18 @@ class RopeAttention(nn.Module):
 
         return x
 
-    def forward_list(self, x_list, masks=None, pos_enc=None, spatial_kwargs=None) -> List[Tensor]:
+    def forward_list(self, x_list, masks=None, pos_enc=None, spatial_kwargs=None, valid_tokens=None) -> List[Tensor]:
         if masks is None:
             masks = [None] * len(x_list)
         if pos_enc is None:
             pos_enc = [None] * len(x_list)
         assert len(x_list) == len(masks) == len(pos_enc), "x_list, masks, and pos_enc must have the same length"
+
+        if valid_tokens is not None:
+            if len(valid_tokens) != len(x_list):
+                raise ValueError("valid_tokens must match the input list length")
+            return [self.forward(x, masks=m, pos_enc=p, spatial_kwargs=spatial_kwargs, valid_tokens=v)
+                    for x, m, p, v in zip(x_list, masks, pos_enc, valid_tokens)]
 
         x_flat, shapes, num_tokens = cat_keep_shapes(x_list)
 
@@ -455,8 +475,10 @@ class RopeAttention(nn.Module):
         x_flat = self.proj_drop(x_flat)
         return uncat_with_shapes(x_flat, shapes, num_tokens)
 
-    def forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None):
+    def forward(self, x, masks=None, pos_enc=None, spatial_kwargs=None, valid_tokens=None):
         B, L, C = x.shape
+        valid_tokens = token_validity(valid_tokens, B, L, x.device)
+        x = zero_invalid_tokens(x, valid_tokens)
 
         # TODO: evaluate impact of using fused qkv linear ops vs not
         # NOTE: Use -1 instead of `n_heads` to infer the actual
@@ -469,11 +491,11 @@ class RopeAttention(nn.Module):
         q = self.q_norm(q)
         k = self.k_norm(k)
 
-        x = self.compute_attention(q, k, v, masks=masks, pos_enc=pos_enc)
+        x = self.compute_attention(q, k, v, masks=masks, pos_enc=pos_enc, valid_tokens=valid_tokens)
         x = x.transpose(1, 2).reshape(B, L, C)
         x = self.proj(x)
         x = self.proj_drop(x)
-        return x
+        return zero_invalid_tokens(x, valid_tokens)
 
     # def compute_attention(self, qkv: Tensor, attn_bias=None, rope=None) -> Tensor:
     #     assert attn_bias is None
